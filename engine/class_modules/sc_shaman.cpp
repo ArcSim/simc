@@ -5279,6 +5279,13 @@ struct lava_lash_t : public shaman_attack_t
     if ( p()->ad_122 && !is_variant( spell_variant::TWW3_SPELL ) && p()->buff.arc_discharge->check() )
     {
       p()->buff.arc_discharge->decrement();
+      // A spend that leaves a stack fires effect #2 again (PTR logs), so Lava Lash is ready at once; the last
+      // stack leaves the normal cooldown running
+      if ( p()->buff.arc_discharge->check() )
+      {
+        cooldown->adjust(
+          timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
+      }
       p()->trigger_arc_discharge_strike( execute_state->target );
     }
 
