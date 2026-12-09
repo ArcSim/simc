@@ -13628,7 +13628,7 @@ void shaman_t::init_action_list_enhancement()
   // AOE
   // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
   if ( ad_122 )
-    aoe->add_action( "lava_lash,if=buff.arc_discharge.up" );
+    aoe->add_action( "lava_lash,if=buff.arc_discharge.stack=2|buff.arc_discharge.up&buff.arc_discharge.remains<=1.5" );
   aoe->add_action( "voltaic_blaze,if=talent.surging_totem.enabled&dot.flame_shock.remains=0" );
   aoe->add_action( "flame_shock,if=!ticking" );
   aoe->add_action( "surging_totem" );
@@ -13680,7 +13680,7 @@ void shaman_t::init_action_list_enhancement()
   // Stormbringer Single Target
   // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
   if ( ad_122 )
-    single_sb->add_action( "lava_lash,if=buff.arc_discharge.up" );
+    single_sb->add_action( "lava_lash,if=buff.arc_discharge.stack=2|buff.arc_discharge.up&buff.arc_discharge.remains<=1.5" );
   single_sb->add_action( "primordial_storm,if=(buff.maelstrom_weapon.stack>=9|buff.primordial_storm.remains<=4&buff.maelstrom_weapon.stack>=5)" );
   single_sb->add_action( "voltaic_blaze,if=dot.flame_shock.remains=0&time<5" );
   single_sb->add_action( "flame_shock,if=!ticking" );
@@ -13734,6 +13734,24 @@ void shaman_t::init_action_list_enhancement()
   single_totemic->add_action( "crash_lightning" );
   single_totemic->add_action( "lightning_bolt,if=buff.maelstrom_weapon.stack>=5" );
   single_totemic->add_action( "flame_shock" );
+
+  // 12.2 Arc Discharge: other Lava Lash lines hold a single stack for the second one (a spend that leaves a stack resets
+  // Lava Lash, and 2 stacks make the first Lava Lash +150%).
+  if ( ad_122 )
+  {
+    const std::string hold = "!(buff.arc_discharge.stack=1&buff.arc_discharge.remains>1.5)";
+    for ( auto* list : { single_sb, aoe } )
+    {
+      for ( size_t i = 1; i < list->action_list.size(); i++ )
+      {
+        std::string& a = list->action_list[ i ].action_;
+        if ( a == "lava_lash" )
+          a = "lava_lash,if=" + hold;
+        else if ( util::str_prefix_ci( a, "lava_lash,if=" ) && a.find( ',', 13 ) == std::string::npos )
+          a = "lava_lash,if=(" + a.substr( 13 ) + ")&" + hold;
+      }
+    }
+  }
 
 // def->add_action( "call_action_list,name=opener" );
 }
