@@ -1497,11 +1497,12 @@ public:
 
     // Ascendance's Maelstrom Weapon Doom Winds, experimental 12.2 rule (fitted to PTR logs): each stack a
     // spender consumes rolls base + step x N, N = spender casts since the last proc counting this one.
-    // Casts in the Doom Winds window after a proc neither count nor proc. Off = the deck.
-    bool asc_dw_rise = false;
+    // Casts in the Doom Winds window after a proc neither count nor proc. Exactly one rule runs:
+    // -1 = by game data (12.2 data has no deck: the rise rule; live: the deck), 0 = deck, 1 = rise.
+    int asc_dw_rise = -1;
     double asc_dw_rise_base = 0.007155;
     double asc_dw_rise_step = 0.01326;
-    // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own 8 s)
+    // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
     double asc_dw_proc_duration = 0.0;
   } options;
 
@@ -10861,7 +10862,7 @@ void shaman_t::create_options()
   add_option( opt_obsoleted( "shaman.dre_flat_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_forced_failures" ) );
 
-  add_option( opt_bool( "shaman.asc_dw_rise", options.asc_dw_rise ) );
+  add_option( opt_int( "shaman.asc_dw_rise", options.asc_dw_rise, -1, 1 ) );
   add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
@@ -11853,7 +11854,9 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
   if ( talent.ascendance.ok() && !buff.ascendance->check() && stacks > 0 )
   {
     auto success = false;
-    if ( options.asc_dw_rise )
+    // 12.2 data carries the proc's own duration (effect #2) and has no deck
+    auto data_122 = spell.ascendance_mw_passive && spell.ascendance_mw_passive->effect_count() >= 2;
+    if ( options.asc_dw_rise > 0 || ( options.asc_dw_rise < 0 && data_122 ) )
     {
       // The window after a proc: the cast neither counts nor rolls
       auto window = asc_dw_proc_duration() > 0_ms ? asc_dw_proc_duration() : buff.doom_winds->data().duration();
