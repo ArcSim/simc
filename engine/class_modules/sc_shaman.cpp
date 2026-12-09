@@ -13619,6 +13619,9 @@ void shaman_t::init_action_list_enhancement()
   def->add_action( "call_action_list,name=aoe,if=active_enemies>1" );
 
   // AOE
+  // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
+  if ( ad_122 )
+    aoe->add_action( "lava_lash,if=buff.arc_discharge.up" );
   aoe->add_action( "voltaic_blaze,if=talent.surging_totem.enabled&dot.flame_shock.remains=0" );
   aoe->add_action( "flame_shock,if=!ticking" );
   aoe->add_action( "surging_totem" );
@@ -13668,6 +13671,9 @@ void shaman_t::init_action_list_enhancement()
   cooldowns->add_action( "invoke_external_buff,name=power_infusion,if=((talent.deeply_rooted_elements.enabled&buff.ascendance.remains>7.5)|(!talent.deeply_rooted_elements.enabled&(buff.ascendance.up|buff.doom_winds.up))|(fight_remains%%120<=20)|(!talent.ascendance.enabled&!talent.doom_winds.enabled&!talent.surging_totem.enabled)|cooldown.ascendance.remains<gcd.max)" );
 
   // Stormbringer Single Target
+  // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
+  if ( ad_122 )
+    single_sb->add_action( "lava_lash,if=buff.arc_discharge.up" );
   single_sb->add_action( "primordial_storm,if=(buff.maelstrom_weapon.stack>=9|buff.primordial_storm.remains<=4&buff.maelstrom_weapon.stack>=5)" );
   single_sb->add_action( "voltaic_blaze,if=dot.flame_shock.remains=0&time<5" );
   single_sb->add_action( "flame_shock,if=!ticking" );
