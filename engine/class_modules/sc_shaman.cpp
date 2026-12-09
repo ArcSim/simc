@@ -871,6 +871,7 @@ enum class strike_variant : unsigned
 {
   NORMAL = 0,
   STORMFLURRY,
+  ARC_DISCHARGE,
 };
 
 enum class ancestor_cast : unsigned
@@ -1243,6 +1244,13 @@ public:
   timespan_t asc_dw_last_proc;
   bool asc_dw_mw_trigger;
 
+  // 12.2 Arc Discharge (Tempest resets Lava Lash, which deals more damage and casts a strike): active
+  // for this actor, the strike's damage multiplier, and the Stormblast state of the last cast strike
+  // (PTR logs: the free strike carries it and ignores the current Stormblast stacks)
+  bool ad_122;
+  double ad_122_strike_mul;
+  bool ad_last_strike_stormblast;
+
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
 
@@ -1281,6 +1289,10 @@ public:
 
     action_t* stormflurry_ss;
     action_t* stormflurry_ws;
+
+    // 12.2 Arc Discharge: the strike a buffed Lava Lash casts
+    action_t* stormstrike_ad;
+    action_t* windstrike_ad;
 
     action_t* stormblast;
     action_t* ascendance_damage;
@@ -1504,6 +1516,10 @@ public:
     double asc_dw_rise_step = 0.01326;
     // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
     double asc_dw_proc_duration = 0.0;
+
+    // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
+    // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
+    int ad_122 = -1;
   } options;
 
   // Cooldowns
@@ -1970,6 +1986,9 @@ public:
       asc_dw_casts( 0U ),
       asc_dw_last_proc( timespan_t::min() ),
       asc_dw_mw_trigger( false ),
+      ad_122( false ),
+      ad_122_strike_mul( 1.0 ),
+      ad_last_strike_stormblast( false ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
       action(),
@@ -2104,6 +2123,7 @@ public:
   void trigger_totemic_rebound( const action_state_t* state, bool whirl = false, timespan_t delay = 300_ms );
   void trigger_ancestor( ancestor_cast cast, const action_state_t* state );
   void trigger_arc_discharge( const action_state_t* state );
+  void trigger_arc_discharge_strike( player_t* target );
   void trigger_lively_totems( const action_state_t* state );
   void trigger_tww3_totemic_enh_2pc( const action_state_t* state );
   void trigger_elemental_overflow( const action_state_t* state, action_t* trigger );
@@ -4708,6 +4728,11 @@ struct stormstrike_attack_t : public shaman_attack_t
       m *= p()->talent.stormflurry->effectN( 2 ).percent();
     }
 
+    if ( strike_type == strike_variant::ARC_DISCHARGE )
+    {
+      m *= p()->ad_122_strike_mul;
+    }
+
     return m;
   }
 
@@ -5249,6 +5274,14 @@ struct lava_lash_t : public shaman_attack_t
   {
     shaman_attack_t::execute();
 
+    // 12.2 Arc Discharge: the damage bonus comes from the buff's own data; the buffed Lava Lash spends a
+    // stack and casts a strike
+    if ( p()->ad_122 && !is_variant( spell_variant::TWW3_SPELL ) && p()->buff.arc_discharge->check() )
+    {
+      p()->buff.arc_discharge->decrement();
+      p()->trigger_arc_discharge_strike( execute_state->target );
+    }
+
     p()->trigger_elemental_assault( execute_state );
 
     p()->trigger_whirling_fire( execute_state );
@@ -5550,6 +5583,14 @@ struct stormstrike_base_t : public shaman_attack_t
         background = true;
         base_costs[ RESOURCE_MANA ] = 0.0;
         break;
+      case strike_variant::ARC_DISCHARGE:
+        cooldown = player->get_cooldown( "__strike_arc_discharge" );
+        cooldown->duration = 0_ms;
+
+        background = true;
+        trigger_gcd = 0_ms;
+        base_costs[ RESOURCE_MANA ] = 0.0;
+        break;
       default:
         cooldown = p()->cooldown.strike;
         cooldown->charges = data().charges();
@@ -5584,7 +5625,14 @@ struct stormstrike_base_t : public shaman_attack_t
     shaman_attack_t::snapshot_internal( s, flags, rt );
 
     auto state = debug_cast<stormstrike_state_t*>( s );
-    state->stormblast = p()->talent.stormblast.ok() && p()->buff.stormblast->check() != 0;
+    if ( strike_type == strike_variant::ARC_DISCHARGE )
+    {
+      state->stormblast = p()->talent.stormblast.ok() && p()->ad_last_strike_stormblast;
+    }
+    else
+    {
+      state->stormblast = p()->talent.stormblast.ok() && p()->buff.stormblast->check() != 0;
+    }
   }
 
   void init() override
@@ -5607,6 +5655,7 @@ struct stormstrike_base_t : public shaman_attack_t
     {
       p()->buff.stormsurge->consume( this, 1 );
       p()->buff.stormblast->consume( this, 1 );
+      p()->ad_last_strike_stormblast = debug_cast<const stormstrike_state_t*>( execute_state )->stormblast;
     }
 
     if ( result_is_hit( execute_state->result ) )
@@ -5625,7 +5674,12 @@ struct stormstrike_base_t : public shaman_attack_t
       }
     }
 
-    p()->trigger_stormflurry( execute_state );
+    // PTR logs: the Arc Discharge strike never Stormflurries and leaves Lightning Strikes alone (it
+    // still gets the damage bonus)
+    if ( strike_type != strike_variant::ARC_DISCHARGE )
+    {
+      p()->trigger_stormflurry( execute_state );
+    }
 
     p()->buff.converging_storms->expire();
 
@@ -5636,7 +5690,7 @@ struct stormstrike_base_t : public shaman_attack_t
 
     p()->trigger_awakening_storms( execute_state );
 
-    if ( p()->buff.lightning_strikes->up() )
+    if ( strike_type != strike_variant::ARC_DISCHARGE && p()->buff.lightning_strikes->up() )
     {
       p()->generate_maelstrom_weapon( this, 1 );
       p()->buff.lightning_strikes->decrement();
@@ -5647,17 +5701,19 @@ struct stormstrike_base_t : public shaman_attack_t
 struct stormstrike_t : public stormstrike_base_t
 {
   stormstrike_t( shaman_t* player, util::string_view options_str, strike_variant sf = strike_variant::NORMAL )
-    : stormstrike_base_t( player, "stormstrike", player->spec.stormstrike, options_str, sf )
+    : stormstrike_base_t( player, sf == strike_variant::ARC_DISCHARGE ? "stormstrike_arc_discharge" : "stormstrike",
+                          player->spec.stormstrike, options_str, sf )
   {
+    auto ad = strike_type == strike_variant::ARC_DISCHARGE;
     // Actual damaging attacks are done by stormstrike_attack_t
-    mh = new stormstrike_attack_t( "stormstrike_mh", player, data().effectN( 1 ).trigger(),
+    mh = new stormstrike_attack_t( ad ? "stormstrike_mh_ad" : "stormstrike_mh", player, data().effectN( 1 ).trigger(),
                                    &( player->main_hand_weapon ), strike_type );
     add_child( mh );
 
     if ( p()->off_hand_weapon.type != WEAPON_NONE )
     {
-      oh = new stormstrike_attack_t( "stormstrike_offhand", player, data().effectN( 2 ).trigger(),
-                                     &( player->off_hand_weapon ), strike_type );
+      oh = new stormstrike_attack_t( ad ? "stormstrike_offhand_ad" : "stormstrike_offhand", player,
+                                     data().effectN( 2 ).trigger(), &( player->off_hand_weapon ), strike_type );
       add_child( oh );
     }
   }
@@ -5666,7 +5722,9 @@ struct stormstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    if ( strike_type == strike_variant::NORMAL && p()->buff.doom_winds->up() )
+    // PTR logs (Dec 8 on): the Arc Discharge strike triggers Thorim's Invocation like a cast one
+    if ( ( strike_type == strike_variant::NORMAL || strike_type == strike_variant::ARC_DISCHARGE ) &&
+         p()->buff.doom_winds->up() )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -5690,17 +5748,19 @@ struct stormstrike_t : public stormstrike_base_t
 struct windstrike_t : public stormstrike_base_t
 {
   windstrike_t( shaman_t* player, util::string_view options_str, strike_variant sf = strike_variant::NORMAL )
-    : stormstrike_base_t( player, "windstrike", player->find_spell( 115356 ), options_str, sf )
+    : stormstrike_base_t( player, sf == strike_variant::ARC_DISCHARGE ? "windstrike_arc_discharge" : "windstrike",
+                          player->find_spell( 115356 ), options_str, sf )
   {
+    auto ad = strike_type == strike_variant::ARC_DISCHARGE;
     // Actual damaging attacks are done by stormstrike_attack_t
-    mh = new windstrike_attack_t( "windstrike_mh", player, data().effectN( 1 ).trigger(),
+    mh = new windstrike_attack_t( ad ? "windstrike_mh_ad" : "windstrike_mh", player, data().effectN( 1 ).trigger(),
                                   &( player->main_hand_weapon ), strike_type );
     add_child( mh );
 
     if ( p()->off_hand_weapon.type != WEAPON_NONE )
     {
-      oh = new windstrike_attack_t( "windstrike_offhand", player, data().effectN( 2 ).trigger(),
-                                    &( player->off_hand_weapon ), strike_type );
+      oh = new windstrike_attack_t( ad ? "windstrike_offhand_ad" : "windstrike_offhand", player,
+                                    data().effectN( 2 ).trigger(), &( player->off_hand_weapon ), strike_type );
       add_child( oh );
     }
   }
@@ -5709,7 +5769,7 @@ struct windstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    if ( strike_type == strike_variant::NORMAL )
+    if ( strike_type == strike_variant::NORMAL || strike_type == strike_variant::ARC_DISCHARGE )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -10040,6 +10100,12 @@ struct tempest_t : public shaman_spell_t
       else
       {
         p()->buff.arc_discharge->trigger();
+        // 12.2: Arc Discharge (1324680) effect #2 takes 20 s off Lava Lash's cooldown
+        if ( p()->ad_122 )
+        {
+          p()->cooldown.lava_lash->adjust(
+            timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
+        }
       }
     }
 
@@ -10761,12 +10827,22 @@ void shaman_t::create_actions()
   if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT )
   {
     dummy.arc_discharge = new dummy_action_t( this, talent.arc_discharge, "arc_discharge" );
-    action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
-      variant_flag( spell_variant::ARC_DISCHARGE ) );
-    if ( talent.ride_the_lightning.ok() )
+    if ( ad_122 )
     {
-      action.chain_lightning_rtl_ad = new chain_lightning_t( this, find_spell( 211094 ),
-        variant_flag( spell_variant::ARC_DISCHARGE, spell_variant::RIDE_THE_LIGHTNING ) );
+      action.stormstrike_ad = new stormstrike_t( this, "", strike_variant::ARC_DISCHARGE );
+      action.windstrike_ad = new windstrike_t( this, "", strike_variant::ARC_DISCHARGE );
+      dummy.arc_discharge->add_child( action.stormstrike_ad );
+      dummy.arc_discharge->add_child( action.windstrike_ad );
+    }
+    else
+    {
+      action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
+        variant_flag( spell_variant::ARC_DISCHARGE ) );
+      if ( talent.ride_the_lightning.ok() )
+      {
+        action.chain_lightning_rtl_ad = new chain_lightning_t( this, find_spell( 211094 ),
+          variant_flag( spell_variant::ARC_DISCHARGE, spell_variant::RIDE_THE_LIGHTNING ) );
+      }
     }
   }
 
@@ -10866,6 +10942,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
+  add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
   add_option( opt_uint( "shaman.ancient_fellowship_total", options.ancient_fellowship_total, 0U, 100U ) );
@@ -10934,6 +11011,7 @@ void shaman_t::copy_from( player_t* source )
   options.asc_dw_rise_base = p->options.asc_dw_rise_base;
   options.asc_dw_rise_step = p->options.asc_dw_rise_step;
   options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
+  options.ad_122 = p->options.ad_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
   options.ancient_fellowship_total = p->options.ancient_fellowship_total;
@@ -11494,6 +11572,18 @@ void shaman_t::init_spells()
 
   // Misc spell-related init
   max_active_flame_shock   = as<unsigned>( find_spell( 470411 )->max_targets() );
+
+  // 12.2 Arc Discharge buff (1324680) only exists in 12.2 data
+  {
+    auto ad_buff = find_spell( 1324680 );
+    if ( options.ad_122 > 0 && !ad_buff->ok() )
+    {
+      sim->error( "{} shaman.ad_122=1 needs 12.2 game data (ptr=1 before the profile), ignored", name() );
+    }
+    ad_122 = specialization() == SHAMAN_ENHANCEMENT && talent.arc_discharge.ok() && ad_buff->ok() &&
+             options.ad_122 != 0;
+    ad_122_strike_mul = ad_122 ? ad_buff->effectN( 3 ).percent() : 1.0;
+  }
 
   parse_player_effects_t::init_spells();
 
@@ -12521,9 +12611,30 @@ void shaman_t::trigger_ancestor( ancestor_cast cast, const action_state_t* state
   }
 }
 
+void shaman_t::trigger_arc_discharge_strike( player_t* target )
+{
+  // PTR logs: the strike lands 368-404 ms (5th-95th percentile, median 384) after the Lava Lash, as a
+  // Windstrike during Ascendance
+  make_event( *sim, rng().range( 365_ms, 405_ms ), [ this, target ]() {
+    if ( target->is_sleeping() )
+    {
+      return;
+    }
+
+    auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
+    a->execute_on_target( target );
+  } );
+}
+
 void shaman_t::trigger_arc_discharge( const action_state_t* state )
 {
   if ( specialization() != SHAMAN_ENHANCEMENT )
+  {
+    return;
+  }
+
+  // 12.2: Chain Lightning no longer uses Arc Discharge
+  if ( ad_122 )
   {
     return;
   }
@@ -12744,7 +12855,9 @@ void shaman_t::create_buffs()
     ->set_pct_buff_type( STAT_PCT_BUFF_HASTE )
     ->set_refresh_behavior( buff_refresh_behavior::DISABLED );
 
-  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( 470532 ) )
+  // 12.2: the Lava Lash buff (1324680); its effect #1 (+75% Lava Lash per stack, as PTR logs show) is
+  // applied by the effect parser
+  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( ad_122 ? 1324680 : 470532 ) )
     ->set_trigger_spell( talent.arc_discharge ); //TODO Hawk: Disable this for Ele?
 
   buff.storm_swell = make_buff( this, "storm_swell", find_spell( 455089 ) )
@@ -13951,6 +14064,7 @@ void shaman_t::reset()
   asc_dw_casts                   = 0U;
   asc_dw_last_proc               = timespan_t::min();
   asc_dw_mw_trigger              = false;
+  ad_last_strike_stormblast      = false;
   lava_surge_attempts_normalized = 0.0;
   action.ti_trigger = nullptr;
 
