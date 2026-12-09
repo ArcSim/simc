@@ -1237,6 +1237,12 @@ public:
   unsigned aws_counter;
   double lava_surge_attempts_normalized;
 
+  // Ascendance's Maelstrom Weapon Doom Winds: spender casts since the last proc (rise rule), when that
+  // proc happened, and whether the Doom Winds being triggered comes from a proc (12.2: shorter buff)
+  unsigned asc_dw_casts;
+  timespan_t asc_dw_last_proc;
+  bool asc_dw_mw_trigger;
+
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
 
@@ -1488,6 +1494,15 @@ public:
 
     // Chance on Crash Lightning target to sit in the Crash Lightning (Unleashed) puddle
     double crash_lightning_su_hit_chance = 0.9;
+
+    // Ascendance's Maelstrom Weapon Doom Winds, experimental 12.2 rule (fitted to PTR logs): each stack a
+    // spender consumes rolls base + step x N, N = spender casts since the last proc counting this one.
+    // Casts in the Doom Winds window after a proc neither count nor proc. Off = the deck.
+    bool asc_dw_rise = false;
+    double asc_dw_rise_base = 0.007155;
+    double asc_dw_rise_step = 0.01326;
+    // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own 8 s)
+    double asc_dw_proc_duration = 0.0;
   } options;
 
   // Cooldowns
@@ -1951,6 +1966,9 @@ public:
       lvs_samples( "lvs_tracker", false ),
       dre_attempts( 0U ),
       aws_counter(0U),
+      asc_dw_casts( 0U ),
+      asc_dw_last_proc( timespan_t::min() ),
+      asc_dw_mw_trigger( false ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
       action(),
@@ -2078,6 +2096,7 @@ public:
   void trigger_awakening_storms( const action_state_t* state );
   void trigger_earthsurge( const action_state_t* state, double mul = 1.0 );
   void trigger_whirling_air( const action_state_t* state );
+  timespan_t asc_dw_proc_duration() const;
   void trigger_splitstream( const action_state_t* state );
   void trigger_thunderstrike_ward( const action_state_t* state );
   void trigger_earthen_rage( const action_state_t* state );
@@ -8838,7 +8857,15 @@ struct doom_winds_t : public shaman_attack_t
     // During ascendance, Doom Winds pandemic-extends any existing buff, or triggers normally
     else if ( is_variant( spell_variant::ASCENDANCE ) )
     {
-      p()->buff.doom_winds->trigger();
+      // a Maelstrom Weapon proc carries its own duration on 12.2
+      if ( p()->asc_dw_mw_trigger && p()->asc_dw_proc_duration() > 0_ms )
+      {
+        p()->buff.doom_winds->trigger( p()->asc_dw_proc_duration() );
+      }
+      else
+      {
+        p()->buff.doom_winds->trigger();
+      }
     }
     // During DRE-based Ascendance, Doom Winds does not get extension, only triggers for the special
     // duration.
@@ -10834,6 +10861,11 @@ void shaman_t::create_options()
   add_option( opt_obsoleted( "shaman.dre_flat_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_forced_failures" ) );
 
+  add_option( opt_bool( "shaman.asc_dw_rise", options.asc_dw_rise ) );
+  add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
+
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
   add_option( opt_uint( "shaman.ancient_fellowship_total", options.ancient_fellowship_total, 0U, 100U ) );
 
@@ -10896,6 +10928,11 @@ void shaman_t::copy_from( player_t* source )
   raptor_glyph = p->raptor_glyph;
   options.rotation = p->options.rotation;
   options.earthquake_spell_power_coefficient = p->options.earthquake_spell_power_coefficient;
+
+  options.asc_dw_rise = p->options.asc_dw_rise;
+  options.asc_dw_rise_base = p->options.asc_dw_rise_base;
+  options.asc_dw_rise_step = p->options.asc_dw_rise_step;
+  options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
   options.ancient_fellowship_total = p->options.ancient_fellowship_total;
@@ -11816,21 +11853,45 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
   if ( talent.ascendance.ok() && !buff.ascendance->check() && stacks > 0 )
   {
     auto success = false;
-    for ( auto draw = 0U; draw < as<unsigned>( stacks ); ++draw )
+    if ( options.asc_dw_rise )
     {
-      if ( rng_obj.asc_dw.trigger() )
+      // The window after a proc: the cast neither counts nor rolls
+      auto window = asc_dw_proc_duration() > 0_ms ? asc_dw_proc_duration() : buff.doom_winds->data().duration();
+      if ( asc_dw_last_proc == timespan_t::min() || sim->current_time() - asc_dw_last_proc >= window )
       {
-        assert( !success );
-        success = true;
+        ++asc_dw_casts;
+        auto chance = std::min( 1.0, options.asc_dw_rise_base + options.asc_dw_rise_step * asc_dw_casts );
+        for ( auto draw = 0U; draw < as<unsigned>( stacks ) && !success; ++draw )
+        {
+          success = rng().roll( chance );
+        }
+
+        sim->print_debug( "{} doom_winds rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}",
+          name(), state->action->name(), stacks, asc_dw_casts, chance, success );
       }
     }
+    else
+    {
+      for ( auto draw = 0U; draw < as<unsigned>( stacks ); ++draw )
+      {
+        if ( rng_obj.asc_dw.trigger() )
+        {
+          assert( !success );
+          success = true;
+        }
+      }
 
-    sim->print_debug("{} attempts to proc doom_winds on {}, mw_stacks={}, success={}",
-      name(), state->action->name(), stacks, success );
+      sim->print_debug("{} attempts to proc doom_winds on {}, mw_stacks={}, success={}",
+        name(), state->action->name(), stacks, success );
+    }
 
     if ( success )
     {
+      asc_dw_casts = 0U;
+      asc_dw_last_proc = sim->current_time();
+      asc_dw_mw_trigger = true;
       action.doom_winds_asc->execute_on_target( state->target );
+      asc_dw_mw_trigger = false;
     }
   }
 
@@ -12282,6 +12343,22 @@ void shaman_t::trigger_earthsurge( const action_state_t* state, double mul )
   }
 
   totem->trigger_earthsurge( state->target, mul );
+}
+
+timespan_t shaman_t::asc_dw_proc_duration() const
+{
+  if ( options.asc_dw_proc_duration > 0 )
+  {
+    return timespan_t::from_seconds( options.asc_dw_proc_duration );
+  }
+
+  // 12.2 data adds the proc's duration as effect #2; live data has none
+  if ( spell.ascendance_mw_passive && spell.ascendance_mw_passive->effect_count() >= 2 )
+  {
+    return spell.ascendance_mw_passive->effectN( 2 ).time_value();
+  }
+
+  return 0_ms;
 }
 
 void shaman_t::trigger_whirling_air( const action_state_t* state )
@@ -13868,6 +13945,9 @@ void shaman_t::reset()
   ls_counter = 0U;
   dre_attempts = 0U;
   aws_counter                    = 0U;
+  asc_dw_casts                   = 0U;
+  asc_dw_last_proc               = timespan_t::min();
+  asc_dw_mw_trigger              = false;
   lava_surge_attempts_normalized = 0.0;
   action.ti_trigger = nullptr;
 
