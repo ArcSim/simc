@@ -1252,6 +1252,8 @@ public:
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
   bool ad_last_strike_stormblast;
+  // 12.2 tier 2pc: time of the last Lava Lash roll for Void Flames
+  timespan_t void_flames_last_roll;
 
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
@@ -1295,6 +1297,9 @@ public:
     // 12.2 Arc Discharge: the strike a buffed Lava Lash casts
     action_t* stormstrike_ad;
     action_t* windstrike_ad;
+
+    // 12.2 tier 2pc
+    action_t* void_flames;
 
     action_t* stormblast;
     action_t* ascendance_damage;
@@ -1455,6 +1460,7 @@ public:
     buff_t* tempest;
     buff_t* unlimited_power;
     buff_t* arc_discharge;
+    buff_t* elemental_infusion;
     buff_t* storm_swell;
     buff_t* amplification_core;
 
@@ -1495,6 +1501,8 @@ public:
     double earthquake_spell_power_coefficient = 0.3884;
 
     double imbuement_mastery_base_chance = 0.07;
+    // 12.2 tier 2pc: highest Void Flames chance per Lava Lash (PTR logs cap near 50%); 1 = plain RPPM
+    double void_flames_cap = 0.5;
     double lively_totems_base_chance = 0.06;
 
     // Surging totem whiff
@@ -1931,6 +1939,8 @@ public:
     const spell_data_t* tww3_farseer_4pc;
     const spell_data_t* tww3_stormbringer_2pc;
     const spell_data_t* tww3_stormbringer_4pc;
+    const spell_data_t* mid3_enh_2pc;
+    const spell_data_t* mid3_enh_4pc;
     const spell_data_t* mid2_elemental_2p;
     const spell_data_t* mid2_elemental_4p;
   } spell;
@@ -1995,6 +2005,7 @@ public:
       ad_122_strike_mul( 1.0 ),
       ls_122( false ),
       ad_last_strike_stormblast( false ),
+      void_flames_last_roll( timespan_t::zero() ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
       action(),
@@ -2130,6 +2141,7 @@ public:
   void trigger_ancestor( ancestor_cast cast, const action_state_t* state );
   void trigger_arc_discharge( const action_state_t* state );
   void trigger_arc_discharge_strike( player_t* target );
+  void trigger_void_flames( player_t* target );
   void trigger_lively_totems( const action_state_t* state );
   void trigger_tww3_totemic_enh_2pc( const action_state_t* state );
   void trigger_elemental_overflow( const action_state_t* state, action_t* trigger );
@@ -4535,7 +4547,7 @@ struct lightning_rod_damage_t : public shaman_spell_t
 struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
 {
   flametongue_weapon_spell_t( util::string_view n, shaman_t* player, weapon_t* /* w */ )
-    : shaman_spell_t( n, player, player->find_spell( 10444 ) )
+    : shaman_spell_t( n, player, player->find_spell( player->spell.mid3_enh_2pc->ok() ? 1325588 : 10444 ) )
   {
     may_crit = background      = true;
 
@@ -4544,6 +4556,44 @@ struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
     if ( player->main_hand_weapon.type != WEAPON_NONE )
     {
       attack_power_mod.direct *= player->main_hand_weapon.swing_time.total_seconds() / 2.6;
+    }
+  }
+};
+
+// 12.2 tier 2pc: Lava Lash erupts Void Flames on the target and splashes nearby enemies
+struct void_flames_t : public shaman_spell_t
+{
+  void_flames_t( shaman_t* player ) : shaman_spell_t( "void_flames", player, player->find_spell( 1325655 ) )
+  {
+    background = may_crit = true;
+    aoe = as<int>( data().max_targets() );
+  }
+
+  double composite_target_multiplier( player_t* t ) const override
+  {
+    double m = shaman_spell_t::composite_target_multiplier( t );
+
+    // Nearby enemies take 2pc effect #1 percent of the primary hit
+    if ( t != target )
+    {
+      m *= p()->spell.mid3_enh_2pc->effectN( 1 ).percent();
+    }
+
+    return m;
+  }
+
+  void execute() override
+  {
+    shaman_spell_t::execute();
+
+    // 12.2 tier 4pc: reset Stormstrike and Lava Lash, Elemental Infusion
+    if ( p()->spell.mid3_enh_4pc->ok() )
+    {
+      p()->cooldown.strike->reset( false );
+      p()->cooldown.lava_lash->reset( false );
+      p()->buff.elemental_infusion->trigger();
+      sim->print_debug( "{} void_flames 4pc reset strike_up={} lava_lash_up={}", p()->name(), p()->cooldown.strike->up(),
+                        p()->cooldown.lava_lash->up() );
     }
   }
 };
@@ -5293,6 +5343,12 @@ struct lava_lash_t : public shaman_attack_t
           timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
       }
       p()->trigger_arc_discharge_strike( execute_state->target );
+    }
+
+    if ( p()->spell.mid3_enh_2pc->ok() && !is_variant( spell_variant::TWW3_SPELL ) &&
+         result_is_hit( execute_state->result ) )
+    {
+      p()->trigger_void_flames( execute_state->target );
     }
 
     p()->trigger_elemental_assault( execute_state );
@@ -10722,7 +10778,7 @@ void shaman_t::create_actions()
   parse_player_effects_t::create_actions();
 
   windfury_mh = new windfury_attack_t( "windfury_attack", this, find_spell( 25504 ), &( main_hand_weapon ) );
-  flametongue = new flametongue_weapon_spell_t( "flametongue_attack", this,
+  flametongue = new flametongue_weapon_spell_t( spell.mid3_enh_2pc->ok() ? "shadowflame_attack" : "flametongue_attack", this,
       specialization() == SHAMAN_ENHANCEMENT
       ? &( off_hand_weapon )
       : &( main_hand_weapon ) );
@@ -10859,6 +10915,11 @@ void shaman_t::create_actions()
     }
   }
 
+  if ( spell.mid3_enh_2pc->ok() )
+  {
+    action.void_flames = new void_flames_t( this );
+  }
+
   if ( talent.imbuement_mastery.ok() )
   {
     action.imbuement_mastery = new imbuement_mastery_t( this );
@@ -10970,6 +11031,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.earthquake_spell_power_coefficient", options.earthquake_spell_power_coefficient, 0.0, 100.0 ) );
 
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
 
   add_option( opt_obsoleted( "shaman.dre_enhancement_base_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_enhancement_forced_failures" ) );
@@ -11035,6 +11097,7 @@ void shaman_t::copy_from( player_t* source )
 
   options.thunderstrike_ward_proc_chance = p->options.thunderstrike_ward_proc_chance;
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
+  options.void_flames_cap = p->options.void_flames_cap;
   options.lively_totems_base_chance = p->options.lively_totems_base_chance;
 
   options.surging_totem_miss_chance = p->options.surging_totem_miss_chance;
@@ -11583,6 +11646,8 @@ void shaman_t::init_spells()
   spell.tww3_stormbringer_2pc = conditional_spell_lookup( sets->has_set_bonus( HERO_STORMBRINGER, TWW3, B2 ), 1236408 );
   spell.tww3_stormbringer_4pc = conditional_spell_lookup( sets->has_set_bonus( HERO_STORMBRINGER, TWW3, B4 ), 1236409 );
   spell.mid2_elemental_2p = sets->set( SHAMAN_ELEMENTAL, MID2, B2 );
+  spell.mid3_enh_2pc      = sets->set( SHAMAN_ENHANCEMENT, MID3, B2 );
+  spell.mid3_enh_4pc      = sets->set( SHAMAN_ENHANCEMENT, MID3, B4 );
   spell.mid2_elemental_4p            = sets->set( SHAMAN_ELEMENTAL, MID2, B4 );
 
   // Misc spell-related init
@@ -11815,6 +11880,12 @@ void shaman_t::trigger_hot_hand( const action_state_t* state )
 
   if ( main_hand_weapon.buff_type != FLAMETONGUE_IMBUE &&
        off_hand_weapon.buff_type != FLAMETONGUE_IMBUE )
+  {
+    return;
+  }
+
+  // 12.2 PTR: melee attacks never proc Hot Hand while Shadowflame Weapon replaces Flametongue
+  if ( bugs && spell.mid3_enh_2pc->ok() )
   {
     return;
   }
@@ -12644,6 +12715,30 @@ void shaman_t::trigger_arc_discharge_strike( player_t* target )
   } );
 }
 
+void shaman_t::trigger_void_flames( player_t* target )
+{
+  // Data: 5 RPPM with haste, rolled by Lava Lash. PTR logs: the chance per Lava Lash grows with the time since the
+  // last one like that RPPM but stops near 50%, and Void Flames lands 26-48 ms after the Lava Lash
+  timespan_t since = std::min( sim->current_time() - void_flames_last_roll, 10_s );
+  void_flames_last_roll = sim->current_time();
+  double chance = std::min( spell.mid3_enh_2pc->real_ppm() * cache.rppm_haste_coeff() * since.total_seconds() / 60.0,
+                            options.void_flames_cap );
+  bool proc = rng().roll( chance );
+  sim->print_debug( "{} void_flames roll since={} haste_coeff={} chance={} proc={}", name(), since.total_seconds(),
+                    cache.rppm_haste_coeff(), chance, proc );
+  if ( !proc )
+  {
+    return;
+  }
+
+  make_event( *sim, rng().range( 26_ms, 48_ms ), [ this, target ]() {
+    if ( !target->is_sleeping() )
+    {
+      action.void_flames->execute_on_target( target );
+    }
+  } );
+}
+
 void shaman_t::trigger_arc_discharge( const action_state_t* state )
 {
   if ( specialization() != SHAMAN_ENHANCEMENT )
@@ -12875,6 +12970,9 @@ void shaman_t::create_buffs()
 
   // 12.2: the Lava Lash buff (1324680); its effect #1 (+75% Lava Lash per stack, as PTR logs show) is
   // applied by the effect parser
+  buff.elemental_infusion = make_buff( this, "elemental_infusion", find_spell( 1325669 ) )
+    ->set_trigger_spell( spell.mid3_enh_4pc );
+
   buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( ad_122 ? 1324680 : 470532 ) )
     ->set_trigger_spell( talent.arc_discharge ); //TODO Hawk: Disable this for Ele?
 
@@ -13413,6 +13511,10 @@ void shaman_t::apply_action_effects( parse_effects_t* a )
   eff::source_eff_builder_t( buff.ascendance ).build( a );
   eff::source_eff_builder_t( buff.hot_hand ).build( a );
   eff::source_eff_builder_t( buff.arc_discharge ).build( a );
+  if ( spell.mid3_enh_4pc->ok() )
+  {
+    eff::source_eff_builder_t( buff.elemental_infusion ).build( a );
+  }
   eff::source_eff_builder_t( buff.whirling_earth )
     .add_affect_list( affect_list_t( 1 ).remove_spell( 467283 ) ) // Splitstream Sundering
     .build( a );
@@ -14107,6 +14209,7 @@ void shaman_t::reset()
   asc_dw_last_proc               = timespan_t::min();
   asc_dw_mw_trigger              = false;
   ad_last_strike_stormblast      = false;
+  void_flames_last_roll          = timespan_t::zero();
   lava_surge_attempts_normalized = 0.0;
   action.ti_trigger = nullptr;
 
