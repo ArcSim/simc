@@ -1505,6 +1505,8 @@ public:
     double void_flames_cap = 0.5;
     // 12.2 tier: reproduce the old PTR bug where Shadowflame Weapon stopped melee Hot Hand procs
     bool shadowflame_hot_hand_bug = false;
+    // 12.2 PTR: Shadowflame Attack hits harder than its data (Flametongue Attack's); 1 = as designed
+    double shadowflame_attack_mul = 1.15;
     double lively_totems_base_chance = 0.06;
 
     // Surging totem whiff
@@ -4552,6 +4554,13 @@ struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
     : shaman_spell_t( n, player, player->find_spell( player->spell.mid3_enh_2pc->ok() ? 1325588 : 10444 ) )
   {
     may_crit = background      = true;
+
+    // 12.2 PTR logs (13 players, Dec 8-10): Shadowflame Attack per hit is a median 15% above the same data as
+    // Flametongue Attack, which matches the sim; crit chance and crit damage are unchanged
+    if ( player->spell.mid3_enh_2pc->ok() )
+    {
+      base_multiplier *= player->options.shadowflame_attack_mul;
+    }
 
     snapshot_flags          = STATE_AP;
 
@@ -11035,6 +11044,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
   add_option( opt_bool( "shaman.shadowflame_hot_hand_bug", options.shadowflame_hot_hand_bug ) );
+  add_option( opt_float( "shaman.shadowflame_attack_mul", options.shadowflame_attack_mul, 0.0, 10.0 ) );
 
   add_option( opt_obsoleted( "shaman.dre_enhancement_base_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_enhancement_forced_failures" ) );
@@ -11102,6 +11112,7 @@ void shaman_t::copy_from( player_t* source )
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
   options.void_flames_cap = p->options.void_flames_cap;
   options.shadowflame_hot_hand_bug = p->options.shadowflame_hot_hand_bug;
+  options.shadowflame_attack_mul = p->options.shadowflame_attack_mul;
   options.lively_totems_base_chance = p->options.lively_totems_base_chance;
 
   options.surging_totem_miss_chance = p->options.surging_totem_miss_chance;
