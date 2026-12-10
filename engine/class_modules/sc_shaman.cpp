@@ -1503,6 +1503,8 @@ public:
     double imbuement_mastery_base_chance = 0.07;
     // 12.2 tier 2pc: highest Void Flames chance per Lava Lash (PTR logs cap near 50%); 1 = plain RPPM
     double void_flames_cap = 0.5;
+    // 12.2 tier: reproduce the old PTR bug where Shadowflame Weapon stopped melee Hot Hand procs
+    bool shadowflame_hot_hand_bug = false;
     double lively_totems_base_chance = 0.06;
 
     // Surging totem whiff
@@ -11032,6 +11034,7 @@ void shaman_t::create_options()
 
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
+  add_option( opt_bool( "shaman.shadowflame_hot_hand_bug", options.shadowflame_hot_hand_bug ) );
 
   add_option( opt_obsoleted( "shaman.dre_enhancement_base_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_enhancement_forced_failures" ) );
@@ -11098,6 +11101,7 @@ void shaman_t::copy_from( player_t* source )
   options.thunderstrike_ward_proc_chance = p->options.thunderstrike_ward_proc_chance;
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
   options.void_flames_cap = p->options.void_flames_cap;
+  options.shadowflame_hot_hand_bug = p->options.shadowflame_hot_hand_bug;
   options.lively_totems_base_chance = p->options.lively_totems_base_chance;
 
   options.surging_totem_miss_chance = p->options.surging_totem_miss_chance;
@@ -11884,8 +11888,8 @@ void shaman_t::trigger_hot_hand( const action_state_t* state )
     return;
   }
 
-  // 12.2 PTR: melee attacks never proc Hot Hand while Shadowflame Weapon replaces Flametongue
-  if ( bugs && spell.mid3_enh_2pc->ok() )
+  // 12.2 PTR before the Dec 10 notes: melee attacks never procced Hot Hand with Shadowflame Weapon
+  if ( options.shadowflame_hot_hand_bug && spell.mid3_enh_2pc->ok() )
   {
     return;
   }
