@@ -1,4 +1,4 @@
-// Spell text, wow build 12.2.0.71330
+// Spell text, wow build 12.2.0.71371
 static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   {      17, "Shields an ally for $d, absorbing $s1 damage.", "Absorbs $w1 damage.", 0 },
   {      53, "Stab the target, causing ${$s2*$<mult>} Physical damage. Damage increased by $s4% when you are behind your target$?s319949[, and critical strikes apply Find Weakness for $319949s1 sec][].\r\n\r\n|cFFFFFFFFAwards $s3 combo $lpoint:points;.|r", 0, 0 },
@@ -23952,7 +23952,7 @@ static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   {  460527, "$@spelldesc460521", 0, 0 },
   {  460531, "$@spelldesc460521", "Captured Starlight has shielded you for $w1 damage.", 0 },
   {  460536, "$@spelldesc460521", "The power of your Captured Starlight has been depleted for a short time. You are unable to benefit from its shield.", 0 },
-  {  460551, "When Demonbolt consumes a Demonic Core it inflicts impending doom upon the target, dealing $460555s1 Shadow damage to enemies within $460555a1 yds of its target after $460553d or when removed. Damage is reduced beyond $s2 targets.\r\n\r\nHand of Gul'dan reduces the duration of Doom by ${$s1/1000} sec.", 0, 0 },
+  {  460551, "When Demonbolt consumes a Demonic Core it inflicts impending doom upon the target, dealing $460555s1 Shadow damage to its host and $460555s2 Shadow damage to enemies within $460555a2 yds of its target after $460553d or when removed. Damage is reduced beyond $s2 targets.\r\n\r\nHand of Gul'dan reduces the duration of Doom by ${$s1/1000} sec.", 0, 0 },
   {  460553, "$@spelldesc460551", "Deals $460555s1 Shadow damage to enemies within $460555a1 yds after $d.", 0 },
   {  460555, "$@spelldesc460551", 0, 0 },
   {  460568, "$@spelldesc444986", "$?c1[Arcane Orb][Frozen Orb] damage increased by 50%.", 0 },
@@ -25594,7 +25594,7 @@ static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   { 1230900, "When a party member drops below $s1% health, an Ethereal Energy Converter materializes, dealing moderate damage to nearby enemies and taunting them for $s4 sec. Once the taunt expires, the Converter releases an Etherwave healing nearby allies for $s2% of their health. Can be triggered every $1230935d. Killing enemies reduces the cooldown of this effect by $s3 sec.", "When a party member drops below $w1% health, an Ethereal Energy Converter materializes, dealing moderate damage to nearby enemies and taunting them for $w4 sec. Once the taunt expires, the Converter releases an Etherwave healing nearby allies for $w2% of their health. Can be triggered every $1230935d. Killing enemies reduces the cooldown of this effect by $w3 sec.", "Rank 1/4" },
   { 1230912, "$@spelldesc1229185\r\n", 0, 0 },
   { 1230915, "$@spelldesc1229185", "Taunted by the $@auracaster.", 0 },
-  { 1230916, "$@spelldesc1230153", "Haste increased by ${$W1}.1%.$?a1322188|a1325883[ Strength increased by ${$W2}.1%.][]", 0 },
+  { 1230916, "$@spelldesc1230153", "Haste increased by ${$W1}.1%.$?a1322188|a1325883[ Strength increased by ${$W2}.2%.][]", 0 },
   { 1230921, "$@spelldesc1229185", "$@spelldesc1229185", 0 },
   { 1230930, "$@spelldesc1230272", 0, 0 },
   { 1230933, "$@spelldesc1230272", 0, 0 },
@@ -29640,7 +29640,7 @@ static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   { 1322174, "The Radiant Warlord's Helm stores a percentage of your overhealing.\r\n\r\nYour helpful spells and abilities have a chance to order the target to perform a Radiant Slash, dealing a percentage of your stored overheals as Fire damage split between nearby enemies.", "The Radiant Warlord's Helm stores $1320946w7% of your overhealing.\r\n\r\nYour helpful spells and abilities have a $1320946w9% chance to order the target to perform a Radiant Slash, dealing $1320946w8% of your stored overheals as Fire damage split between nearby enemies.", 0 },
   { 1322186, "While you have an active Dancing Rune Weapon, enemies hit by $?s433901[Heart Strike or Vampiric Strike][Heart Strike] are afflicted with Void Erosion increasing the damage they take from you by $1326609s1%, stacking up to ${$1326609s1*$1326609u}% for $1326609d.", 0, 0 },
   { 1322187, "When Death Strike hits at least one enemy afflicted by Void Erosion the cooldown of Dancing Rune Weapon is reduced by ${$s1/1000}.1 sec and all afflicted victims flare up, taking $1326796s2 Shadow damage.", 0, 0 },
-  { 1322188, "Consuming Killing Machine reduces the cooldown of Empower Rune Weapon by ${$s1/1000}.1 sec. Killing Streak additionally grants ${$s2/10}.1% Strength per stack.", 0, 0 },
+  { 1322188, "Consuming Killing Machine reduces the cooldown of Empower Rune Weapon by ${$s1/1000}.1 sec. Killing Streak additionally grants ${$s2/100}.2% Strength per stack.", 0, 0 },
   { 1322190, "Consuming Rime grants Killing Machine and causes Howling Blast to echo from the Void at $s1% effectiveness. Killing Machine can stack $s2 additional times.", 0, 0 },
   { 1322191, "Scourge Strike extends the duration of Soul Reaper by ${$s1/1000}.1 sec, up to ${$s1*$s2/1000}.1 sec. Lesser Ghoul stacks consumed by Soul Reaper now casts Putrefy at $s3% effectiveness instead.", 0, 0 },
   { 1322192, "Soul Reaper's scar pulses Void energy, dealing $1326339s1 Shadow damage to its target and ${$1326339s1*$1326339s2/100} damage to nearby enemies. This effect deals ${$s1}.1% increased damage for each second Soul Reaper was active.", 0, 0 },
@@ -30056,7 +30056,7 @@ static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   { 1329418, "$@spelldesc1329415", 0, 0 },
   { 1329430, "$@spelldesc1329415", 0, 0 },
   { 1329439, "Accumulates $1322233s1% of Ignite damage.", "Accumulates $1322233s1% of Ignite damage. When dealt Meteor damage, explodes for $w1 Shadow damage.", 0 },
-  { 1329454, "Deals $s1 Shadow damage.", 0, 0 },
+  { 1329454, "$@spelldesc1322233", 0, 0 },
   { 1329460, "Damage and healing to targets below $1328804s1% triggers a reaping echo for $1328804s2% of the damage or $1328804s3% of the healing dealt.", 0, 0 },
   { 1329461, "$@spellname1283542 binds enemies together for $1329466d, causing $s1% of damage you inflict to one to be inflicted on the others.", 0, 0 },
   { 1329466, "$@spelldesc1329461", "A portion of damage taken is also inflicted on Bonded targets.", 0 },
@@ -30185,11 +30185,15 @@ static constexpr std::array<spelltext_data_t, 30183> __ptr_spelltext_data { {
   { 1334994, "$@spelldesc1322205", 0, 0 },
 } };
 
-// spelltext hotfix entries, wow build 12.2.0.71330
-static constexpr std::array<hotfix::client_hotfix_entry_t, 0> __ptr_spelltext_hotfix_data { {
+// spelltext hotfix entries, wow build 12.2.0.71371
+static constexpr std::array<hotfix::client_hotfix_entry_t, 4> __ptr_spelltext_hotfix_data { {
+  {  460551,  0, "When Demonbolt consumes a Demonic Core it inflicts impending doom upon the target, dealing $460555s1 Shadow damage to enemies within $460555a1 yds of its target after $460553d or when removed. Damage is reduced beyond $s2 targets.\r\n\r\nHand of Gul'dan reduces the duration of Doom by ${$s1/1000} sec.", "When Demonbolt consumes a Demonic Core it inflicts impending doom upon the target, dealing $460555s1 Shadow damage to its host and $460555s2 Shadow damage to enemies within $460555a2 yds of its target after $460553d or when removed. Damage is reduced beyond $s2 targets.\r\n\r\nHand of Gul'dan reduces the duration of Doom by ${$s1/1000} sec." },
+  { 1230916,  1, "Haste increased by ${$W1}.1%.$?a1322188|a1325883[ Strength increased by ${$W2}.1%.][]", "Haste increased by ${$W1}.1%.$?a1322188|a1325883[ Strength increased by ${$W2}.2%.][]" },
+  { 1322188,  0, "Consuming Killing Machine reduces the cooldown of Empower Rune Weapon by ${$s1/1000}.1 sec. Killing Streak additionally grants ${$s2/10}.1% Strength per stack.", "Consuming Killing Machine reduces the cooldown of Empower Rune Weapon by ${$s1/1000}.1 sec. Killing Streak additionally grants ${$s2/100}.2% Strength per stack." },
+  { 1329454,  0, "Deals $s1 Shadow damage.", "$@spelldesc1322233" },
 } };
 
-// Spell description variables, wow build 12.2.0.71330
+// Spell description variables, wow build 12.2.0.71371
 static constexpr std::array<spelldesc_vars_data_t, 762> __ptr_spelldesc_vars_data { {
   {      53, "$mult=${($max(0,$min($pl-10,10))*11+260)/370}" },
   {     120, "$arctic1=$?s31674[${1.01}][${1}]\r\n$arctic2=$?s31675[${1.02}][${$<arctic1>}]\r\n$arctic3=$?s31676[${1.03}][${$<arctic2>}]\r\n$arctic4=$?s31677[${1.04}][${$<arctic3>}]\r\n$arctic5=$?s31678[${1.05}][${$<arctic4>}]\r\n$piercing1=$?s11151[${1.02}][${1}]\r\n$piercing2=$?s12952[${1.04}][${$<piercing1>}]\r\n$piercing3=$?s12953[${1.06}][${$<piercing2>}]\r\n$mult=${$<arctic5>*$<piercing3>}" },
@@ -30955,7 +30959,7 @@ static constexpr std::array<spelldesc_vars_data_t, 762> __ptr_spelldesc_vars_dat
   { 1334151, "$havocFury=${$s2}\r\n$vengeFury=${$s3+($258922s3*$d)}\r\n$havocTalentFury=${$s2+($258922s2*$d)}" },
 } };
 
-// spelldesc_vars hotfix entries, wow build 12.2.0.71330
+// spelldesc_vars hotfix entries, wow build 12.2.0.71371
 static constexpr std::array<hotfix::client_hotfix_entry_t, 0> __ptr_spelldesc_vars_hotfix_data { {
 } };
 
