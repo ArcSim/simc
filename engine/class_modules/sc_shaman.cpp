@@ -1249,6 +1249,8 @@ public:
   // (PTR logs: the free strike carries it and ignores the current Stormblast stacks)
   bool ad_122;
   double ad_122_strike_mul;
+  // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
+  bool ls_122;
   bool ad_last_strike_stormblast;
 
   /// Rolling Thunder last trigger
@@ -1520,6 +1522,9 @@ public:
     // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
     // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
     int ad_122 = -1;
+    // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
+    // 10-stack spend), 1 = 12.2 rule
+    int ls_122 = -1;
   } options;
 
   // Cooldowns
@@ -1988,6 +1993,7 @@ public:
       asc_dw_mw_trigger( false ),
       ad_122( false ),
       ad_122_strike_mul( 1.0 ),
+      ls_122( false ),
       ad_last_strike_stormblast( false ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
@@ -10950,6 +10956,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
+  add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
   add_option( opt_uint( "shaman.ancient_fellowship_total", options.ancient_fellowship_total, 0U, 100U ) );
@@ -11019,6 +11026,7 @@ void shaman_t::copy_from( player_t* source )
   options.asc_dw_rise_step = p->options.asc_dw_rise_step;
   options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
   options.ad_122 = p->options.ad_122;
+  options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
   options.ancient_fellowship_total = p->options.ancient_fellowship_total;
@@ -11590,6 +11598,9 @@ void shaman_t::init_spells()
     ad_122 = specialization() == SHAMAN_ENHANCEMENT && talent.arc_discharge.ok() && ad_buff->ok() &&
              options.ad_122 != 0;
     ad_122_strike_mul = ad_122 ? ad_buff->effectN( 3 ).percent() : 1.0;
+
+    // The same 12.2-only buff marks 12.2 data for the Lightning Strikes rule
+    ls_122 = options.ls_122 > 0 || ( options.ls_122 < 0 && ad_buff->ok() );
   }
 
   parse_player_effects_t::init_spells();
@@ -11932,12 +11943,12 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
   if ( talent.lightning_strikes.ok() && stacks > 0 )
   {
     // [BUG] 2026-03-13: Lightning Strikes in-game only triggers if you consume exactly 10 stacks.
-    // There is no counter-based mechanism.
-    if ( bugs && stacks == as<int>( talent.lightning_strikes->effectN( 2 ).base_value() ) )
+    // There is no counter-based mechanism. 12.2 fixes it: stacks spent accumulate towards 10.
+    if ( bugs && !ls_122 && stacks == as<int>( talent.lightning_strikes->effectN( 2 ).base_value() ) )
     {
       buff.lightning_strikes->trigger();
     }
-    else if ( !bugs )
+    else if ( !bugs || ls_122 )
     {
       ls_counter += as<unsigned>( stacks );
       if ( ls_counter >= as<unsigned>( talent.lightning_strikes->effectN( 2 ).base_value() ) )
