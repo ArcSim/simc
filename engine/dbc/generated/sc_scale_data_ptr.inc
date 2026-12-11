@@ -1,7 +1,7 @@
 // Hit points per stamina for level 1 - 90, wow build 12.2.0.71371
 static constexpr double _ptr__hp_per_sta[90] = {
-    1,	1,	1,	1,	1,	//    5
-    1,	1,	1,	1,	2,	//   10
+    1,	2,	2,	2,	2,	//    5
+    2,	2,	2,	2,	2,	//   10
     2,	2,	3,	3,	3,	//   15
     4,	4,	5,	5,	5,	//   20
     6,	6,	6,	7,	7,	//   25

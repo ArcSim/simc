@@ -1056,7 +1056,6 @@ public:
 
     action_t* let_fly = nullptr;
     action_t* cobra_cleave = nullptr;
-    action_t* void_nova = nullptr;
     action_t* void_shot = nullptr;
     action_t* twilight_rot = nullptr;
     action_t* twilight_nova = nullptr;
@@ -2174,6 +2173,7 @@ struct hunter_main_pet_base_t : public stable_pet_t
     action_t* bestial_wrath = nullptr;
     action_t* bloodshed = nullptr;
     action_t* wild_thrash = nullptr;
+    action_t* void_nova = nullptr;
   } actions;
 
   struct buffs_t
@@ -2760,6 +2760,21 @@ public:
 // Hunter Pet Attacks
 // ==========================================================================
 
+// Void Nova (Beast Mastery MID3 2pc) ========================================
+
+struct void_nova_t final : hunter_pet_action_t<hunter_main_pet_base_t, spell_t>
+{
+  using ab = hunter_pet_action_t<hunter_main_pet_base_t, spell_t>;
+
+  void_nova_t( hunter_main_pet_base_t* p )
+    : ab( "void_nova", p, p->o()->tier_set.mid_s3_bm_void_nova )
+  {
+    background = dual = true;
+    aoe = data().max_targets();
+    radius = data().effectN( 2 ).radius();
+  }
+};
+
 // Kill Command ============================================================
 
 struct kill_command_bm_t: public hunter_pet_attack_t<hunter_main_pet_base_t>
@@ -2780,7 +2795,7 @@ struct kill_command_bm_t: public hunter_pet_attack_t<hunter_main_pet_base_t>
 
     if ( o()->tier_set.mid_s3_bm_2pc.ok() && o()->buffs.void_claws->up() &&
          s->action->result_is_hit( s->result ) )
-      o()->actions.void_nova->execute_on_target( s->target );
+      p()->actions.void_nova->execute_on_target( s->target );
 
     if ( o() -> talents.kill_cleave.ok() && s -> action -> result_is_hit( s -> result ) &&
       s -> action -> sim -> active_enemies > 1 && p() -> hunter_pet_t::buffs.beast_cleave -> up() )
@@ -2854,7 +2869,7 @@ struct kill_command_sv_t : public hunter_pet_attack_t<hunter_main_pet_t>
       || o()->buffs.howl_of_the_pack_leader_boar->check()
       || o()->buffs.howl_of_the_pack_leader_bear->check() )
     {
-      da *= o()->talents.pack_mentality->effectN( 1 ).percent();
+      da *= 1 + o()->talents.pack_mentality->effectN( 1 ).percent();
     }
 
     return da;
@@ -3391,6 +3406,9 @@ void hunter_main_pet_base_t::init_spells()
     actions.kill_command  = new actions::kill_command_bm_t( this, o()->talents.kill_command_bm_pet );
     actions.bestial_wrath = new actions::bestial_wrath_t( this );
     actions.wild_thrash   = new actions::wild_thrash_t( this, o()->talents.wild_thrash_pet );
+
+    if ( o()->tier_set.mid_s3_bm_2pc.ok() )
+      actions.void_nova = new actions::void_nova_t( this );
     
     if ( o() -> talents.kill_cleave.ok() )
       actions.kill_cleave = new actions::kill_cleave_t( this );
@@ -5111,19 +5129,6 @@ struct cobra_cleave_t final : hunter_ranged_attack_t
   }
 };
 
-// Void Nova (Beast Mastery MID3 2pc) ========================================
-
-struct void_nova_t final : hunter_ranged_attack_t
-{
-  void_nova_t( hunter_t* p )
-    : hunter_ranged_attack_t( "void_nova", p, p->tier_set.mid_s3_bm_void_nova )
-  {
-    background = dual = true;
-    aoe = data().max_targets();
-    radius = data().effectN( 2 ).radius();
-  }
-};
-
 // Survival Season 3 damage effects ==========================================
 
 struct twilight_rot_t final : hunter_ranged_attack_t
@@ -6331,7 +6336,8 @@ struct raptor_strike_base_t : public melee_focus_spender_t
   {
     melee_focus_spender_t::execute();
 
-    p()->buffs.mongoose_fury->trigger();
+    if ( p()->talents.mongoose_fury.ok() )
+      p()->buffs.mongoose_fury->trigger();
   }
 
   void impact( action_state_t* state ) override
@@ -8261,9 +8267,6 @@ void hunter_t::create_actions()
 
   if ( tier_set.mid_s2_bm_4pc.ok() )
     actions.cobra_cleave = new attacks::cobra_cleave_t( this );
-
-  if ( tier_set.mid_s3_bm_2pc.ok() )
-    actions.void_nova = new attacks::void_nova_t( this );
 
   if ( tier_set.mid_s3_mm_2pc.ok() )
     actions.void_shot = new attacks::void_shot_t( this );
