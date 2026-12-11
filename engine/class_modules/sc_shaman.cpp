@@ -1543,6 +1543,8 @@ public:
     // Seconds a DRE Ascendance lasts; 0 = game data (6 s, 8 s with Thorim's Invocation). Its Doom Winds lasts
     // Thorim's Invocation's bonus longer, as with the data duration.
     double dre_duration = 0.0;
+    // 1 = a DRE proc's Doom Winds lasts exactly as long as its Ascendance (no Thorim's Invocation bonus).
+    int dre_dw_match = 0;
 
     // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
     // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
@@ -9028,8 +9030,9 @@ struct doom_winds_t : public shaman_attack_t
     // duration.
     else if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) && ! p()->buff.doom_winds->up() )
     {
-      p()->buff.doom_winds->trigger(
-        p()->dre_duration() + p()->talent.thorims_invocation->effectN( 6 ).time_value() );
+      p()->buff.doom_winds->trigger( p()->options.dre_dw_match > 0
+        ? p()->dre_duration()
+        : p()->dre_duration() + p()->talent.thorims_invocation->effectN( 6 ).time_value() );
     }
 
     if ( p()->talent.feral_spirit.ok() )
@@ -11046,6 +11049,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.dre_rise_base", options.dre_rise_base, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.dre_rise_step", options.dre_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
+  add_option( opt_int( "shaman.dre_dw_match", options.dre_dw_match, 0, 1 ) );
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
@@ -11123,6 +11127,7 @@ void shaman_t::copy_from( player_t* source )
   options.dre_rise_base = p->options.dre_rise_base;
   options.dre_rise_step = p->options.dre_rise_step;
   options.dre_duration = p->options.dre_duration;
+  options.dre_dw_match = p->options.dre_dw_match;
   options.ad_122 = p->options.ad_122;
   options.ls_122 = p->options.ls_122;
 
