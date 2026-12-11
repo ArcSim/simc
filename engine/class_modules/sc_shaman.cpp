@@ -1243,6 +1243,9 @@ public:
   unsigned asc_dw_casts;
   timespan_t asc_dw_last_proc;
   bool asc_dw_mw_trigger;
+  // Deeply Rooted Elements what-if rise rule: spender casts since the last proc, and when it happened
+  unsigned dre_casts;
+  timespan_t dre_last_proc;
 
   // 12.2 Arc Discharge (Tempest resets Lava Lash, which deals more damage and casts a strike): active
   // for this actor, the strike's damage multiplier, and the Stormblast state of the last cast strike
@@ -1530,6 +1533,16 @@ public:
     double asc_dw_rise_step = 0.01326;
     // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
     double asc_dw_proc_duration = 0.0;
+    // Deeply Rooted Elements what-if (no game data): 0 = the deck, 1 = a per-stack chance rising per spender cast
+    // (base + step x casts since the last proc), no rolls while the proc's Ascendance window runs. The default
+    // base and step match the 12.2 Stormbringer Ascendance build at the data duration; shorter durations need a
+    // larger step.
+    int dre_rise = 0;
+    double dre_rise_base = 0.0;
+    double dre_rise_step = 0.0038;
+    // Seconds a DRE Ascendance lasts; 0 = game data (6 s, 8 s with Thorim's Invocation). Its Doom Winds lasts
+    // Thorim's Invocation's bonus longer, as with the data duration.
+    double dre_duration = 0.0;
 
     // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
     // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
@@ -2005,6 +2018,8 @@ public:
       asc_dw_casts( 0U ),
       asc_dw_last_proc( timespan_t::min() ),
       asc_dw_mw_trigger( false ),
+      dre_casts( 0U ),
+      dre_last_proc( timespan_t::min() ),
       ad_122( false ),
       ad_122_strike_mul( 1.0 ),
       ls_122( false ),
@@ -2138,6 +2153,7 @@ public:
   void trigger_earthsurge( const action_state_t* state, double mul = 1.0 );
   void trigger_whirling_air( const action_state_t* state );
   timespan_t asc_dw_proc_duration() const;
+  timespan_t dre_duration() const;
   void trigger_splitstream( const action_state_t* state );
   void trigger_thunderstrike_ward( const action_state_t* state );
   void trigger_earthen_rage( const action_state_t* state );
@@ -8779,7 +8795,7 @@ struct ascendance_t : public shaman_spell_t
 
       if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) )
       {
-        duration = p()->talent.deeply_rooted_elements->effectN( 1 ).time_value();
+        duration = p()->dre_duration();
       }
       else
       {
@@ -9013,8 +9029,7 @@ struct doom_winds_t : public shaman_attack_t
     else if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) && ! p()->buff.doom_winds->up() )
     {
       p()->buff.doom_winds->trigger(
-        p()->talent.deeply_rooted_elements->effectN( 1 ).time_value() +
-        p()->talent.thorims_invocation->effectN( 6 ).time_value() );
+        p()->dre_duration() + p()->talent.thorims_invocation->effectN( 6 ).time_value() );
     }
 
     if ( p()->talent.feral_spirit.ok() )
@@ -11027,6 +11042,10 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
+  add_option( opt_int( "shaman.dre_rise", options.dre_rise, 0, 1 ) );
+  add_option( opt_float( "shaman.dre_rise_base", options.dre_rise_base, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.dre_rise_step", options.dre_rise_step, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
@@ -11100,6 +11119,10 @@ void shaman_t::copy_from( player_t* source )
   options.asc_dw_rise_base = p->options.asc_dw_rise_base;
   options.asc_dw_rise_step = p->options.asc_dw_rise_step;
   options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
+  options.dre_rise = p->options.dre_rise;
+  options.dre_rise_base = p->options.dre_rise_base;
+  options.dre_rise_step = p->options.dre_rise_step;
+  options.dre_duration = p->options.dre_duration;
   options.ad_122 = p->options.ad_122;
   options.ls_122 = p->options.ls_122;
 
@@ -11922,13 +11945,33 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   unsigned draws = spell->mw_consumed_stacks;
 
   bool success = false;
-  for ( auto draw = 0U; draw < draws; ++draw )
+  if ( options.dre_rise > 0 )
   {
-    dre_attempts++;
-    if ( rng_obj.deeply_rooted_elements.trigger() )
+    // The proc's Ascendance window: the cast neither counts nor rolls
+    if ( dre_last_proc == timespan_t::min() || sim->current_time() - dre_last_proc >= dre_duration() )
     {
-      assert( !success );
-      success = true;
+      ++dre_casts;
+      auto chance = std::min( 1.0, options.dre_rise_base + options.dre_rise_step * dre_casts );
+      for ( auto draw = 0U; draw < draws && !success; ++draw )
+      {
+        dre_attempts++;
+        success = rng().roll( chance );
+      }
+
+      sim->print_debug( "{} dre rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}",
+        name(), state->action->name(), draws, dre_casts, chance, success );
+    }
+  }
+  else
+  {
+    for ( auto draw = 0U; draw < draws; ++draw )
+    {
+      dre_attempts++;
+      if ( rng_obj.deeply_rooted_elements.trigger() )
+      {
+        assert( !success );
+        success = true;
+      }
     }
   }
 
@@ -11936,6 +11979,8 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   {
     dre_samples.add( as<double>( dre_attempts ) );
     dre_attempts = 0U;
+    dre_casts = 0U;
+    dre_last_proc = sim->current_time();
 
     action.dre_ascendance->execute_on_target( state->target );
     spell->proc_deeply_rooted_elements->occur();
@@ -12556,6 +12601,16 @@ timespan_t shaman_t::asc_dw_proc_duration() const
   }
 
   return 0_ms;
+}
+
+timespan_t shaman_t::dre_duration() const
+{
+  if ( options.dre_duration > 0 )
+  {
+    return timespan_t::from_seconds( options.dre_duration );
+  }
+
+  return talent.deeply_rooted_elements->effectN( 1 ).time_value();
 }
 
 void shaman_t::trigger_whirling_air( const action_state_t* state )
@@ -14223,6 +14278,8 @@ void shaman_t::reset()
   asc_dw_casts                   = 0U;
   asc_dw_last_proc               = timespan_t::min();
   asc_dw_mw_trigger              = false;
+  dre_casts                      = 0U;
+  dre_last_proc                  = timespan_t::min();
   ad_last_strike_stormblast      = false;
   void_flames_last_roll          = timespan_t::zero();
   lava_surge_attempts_normalized = 0.0;
