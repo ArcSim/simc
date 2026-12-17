@@ -1248,7 +1248,7 @@ public:
   timespan_t dre_last_proc;
 
   // 12.2 Arc Discharge (Tempest resets Lava Lash, which deals more damage and casts a strike): active
-  // for this actor, the strike's damage multiplier, and the Stormblast state of the last cast strike
+  // for this actor, the running strike's damage multiplier, and the Stormblast state of the last cast strike
   // (PTR logs: the free strike carries it and ignores the current Stormblast stacks)
   bool ad_122;
   double ad_122_strike_mul;
@@ -1549,6 +1549,8 @@ public:
     // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
     // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
     int ad_122 = -1;
+    // 12.2 Arc Discharge strike effectiveness per stack the Lava Lash had (0 = always 1 stack's worth)
+    int ad_122_strike_stacks = 1;
     // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
     // 10-stack spend), 1 = 12.2 rule
     int ls_122 = -1;
@@ -2162,7 +2164,7 @@ public:
   void trigger_totemic_rebound( const action_state_t* state, bool whirl = false, timespan_t delay = 300_ms );
   void trigger_ancestor( ancestor_cast cast, const action_state_t* state );
   void trigger_arc_discharge( const action_state_t* state );
-  void trigger_arc_discharge_strike( player_t* target );
+  void trigger_arc_discharge_strike( player_t* target, int stacks );
   void trigger_void_flames( player_t* target );
   void trigger_lively_totems( const action_state_t* state );
   void trigger_tww3_totemic_enh_2pc( const action_state_t* state );
@@ -4686,6 +4688,11 @@ struct crash_lightning_attack_t : public shaman_attack_t
       m *= p()->talent.stormflurry->effectN( 2 ).percent();
     }
 
+    if ( strike_type == strike_variant::ARC_DISCHARGE )
+    {
+      m *= p()->ad_122_strike_mul;
+    }
+
     // MID2 enhancement 4 piece applies the average of the on-going snapshotted Static Charge
     // value to the crash lightning attack
     if ( p()->sets->has_set_bonus( SHAMAN_ENHANCEMENT, MID2, B4 ) )
@@ -5363,6 +5370,7 @@ struct lava_lash_t : public shaman_attack_t
     // stack and casts a strike
     if ( p()->ad_122 && !is_variant( spell_variant::TWW3_SPELL ) && p()->buff.arc_discharge->check() )
     {
+      auto stacks = p()->buff.arc_discharge->check();
       p()->buff.arc_discharge->decrement();
       // A spend that leaves a stack fires effect #2 again (PTR logs), so Lava Lash is ready at once; the last
       // stack leaves the normal cooldown running
@@ -5371,7 +5379,7 @@ struct lava_lash_t : public shaman_attack_t
         cooldown->adjust(
           timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
       }
-      p()->trigger_arc_discharge_strike( execute_state->target );
+      p()->trigger_arc_discharge_strike( execute_state->target, stacks );
     }
 
     if ( p()->spell.mid3_enh_2pc->ok() && !is_variant( spell_variant::TWW3_SPELL ) &&
@@ -6795,6 +6803,11 @@ struct chain_lightning_t : public chained_base_t
     if ( sv == strike_variant::STORMFLURRY )
     {
       m *= p()->talent.stormflurry->effectN( 2 ).percent();
+    }
+
+    if ( sv == strike_variant::ARC_DISCHARGE )
+    {
+      m *= p()->ad_122_strike_mul;
     }
 
     return m;
@@ -11051,6 +11064,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
   add_option( opt_int( "shaman.dre_dw_match", options.dre_dw_match, 0, 1 ) );
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
+  add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, 0, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
@@ -11129,6 +11143,7 @@ void shaman_t::copy_from( player_t* source )
   options.dre_duration = p->options.dre_duration;
   options.dre_dw_match = p->options.dre_dw_match;
   options.ad_122 = p->options.ad_122;
+  options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
   options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11705,7 +11720,6 @@ void shaman_t::init_spells()
     }
     ad_122 = specialization() == SHAMAN_ENHANCEMENT && talent.arc_discharge.ok() && ad_buff->ok() &&
              options.ad_122 != 0;
-    ad_122_strike_mul = ad_122 ? ad_buff->effectN( 3 ).percent() : 1.0;
 
     // The same 12.2-only buff marks 12.2 data for the Lightning Strikes rule
     ls_122 = options.ls_122 > 0 || ( options.ls_122 < 0 && ad_buff->ok() );
@@ -12775,15 +12789,21 @@ void shaman_t::trigger_ancestor( ancestor_cast cast, const action_state_t* state
   }
 }
 
-void shaman_t::trigger_arc_discharge_strike( player_t* target )
+void shaman_t::trigger_arc_discharge_strike( player_t* target, int stacks )
 {
   // PTR logs: the strike lands 368-404 ms (5th-95th percentile, median 384) after the Lava Lash, as a
-  // Windstrike during Ascendance
-  make_event( *sim, rng().range( 365_ms, 405_ms ), [ this, target ]() {
+  // Windstrike during Ascendance. Effect #3 (effectiveness) counts every stack the Lava Lash had: from 2 stacks
+  // the strike, its Stormblast, Ride the Lightning and Crash Lightning proc all hit for 200%. Thorim's Invocation
+  // casts and Windfury don't scale.
+  make_event( *sim, rng().range( 365_ms, 405_ms ), [ this, target, stacks ]() {
     if ( target->is_sleeping() )
     {
       return;
     }
+
+    ad_122_strike_mul = buff.arc_discharge->data().effectN( 3 ).percent() *
+      ( options.ad_122_strike_stacks > 0 ? stacks : 1 );
+    sim->print_debug( "{} arc_discharge strike stacks={} mul={}", name(), stacks, ad_122_strike_mul );
 
     auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
     a->execute_on_target( target );
