@@ -1257,6 +1257,8 @@ public:
   unsigned stormflurry_chain_n;
   // 12.2 Windlash: its own weapon damage percent instead of the auto attack bonus
   bool windlash_122;
+  // Lightning Rod and Stormblast copy a hit that already has the target's damage taken effects and ignore them
+  bool copies_ignore_target;
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
   bool ad_last_strike_stormblast;
@@ -1563,6 +1565,9 @@ public:
     // Windlash hits for its data's 433% weapon damage, without the auto attack bonus normal swings get (12.2 logs: 0.83
     // of a normal swing; live logs: about 1): -1 = by game data (12.2 data: on, live: off), 0 = like a normal swing, 1 = on
     int windlash_122 = -1;
+    // Lightning Rod and Stormblast ignore the target's damage taken effects (spell attributes, live and 12.2 logs):
+    // -1 = by game data (12.2 data: on, live: off), 0 = they count twice, 1 = on
+    int copies_ignore_target = -1;
     // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
     // 10-stack spend), 1 = 12.2 rule
     int ls_122 = -1;
@@ -2041,6 +2046,7 @@ public:
       stormflurry_chain( false ),
       stormflurry_chain_n( 1U ),
       windlash_122( false ),
+      copies_ignore_target( false ),
       ls_122( false ),
       ad_last_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
@@ -4557,7 +4563,7 @@ struct stormblast_t : public shaman_attack_t
   {
     shaman_attack_t::init();
 
-    snapshot_flags = update_flags = STATE_MUL_SPELL_DA | STATE_TGT_MUL_DA;
+    snapshot_flags = update_flags = STATE_MUL_SPELL_DA | ( p()->copies_ignore_target ? 0 : STATE_TGT_MUL_DA );
 
     may_proc_hot_hand = false;
     may_proc_ability_procs = false;
@@ -4580,7 +4586,8 @@ struct lightning_rod_damage_t : public shaman_spell_t
     shaman_spell_t::init();
 
     // Apparently only Enhancement gains the benefits of target modifiers for Lightning Rod.
-    snapshot_flags = update_flags = p()->specialization() == SHAMAN_ENHANCEMENT ? STATE_TGT_MUL_DA : 0;
+    snapshot_flags = update_flags =
+      p()->specialization() == SHAMAN_ENHANCEMENT && !p()->copies_ignore_target ? STATE_TGT_MUL_DA : 0;
   }
 };
 
@@ -11096,6 +11103,7 @@ void shaman_t::create_options()
   add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, 0, 1 ) );
   add_option( opt_int( "shaman.stormflurry_chain", options.stormflurry_chain, -1, 1 ) );
   add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
+  add_option( opt_int( "shaman.copies_ignore_target", options.copies_ignore_target, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
@@ -11177,6 +11185,7 @@ void shaman_t::copy_from( player_t* source )
   options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
   options.stormflurry_chain = p->options.stormflurry_chain;
   options.windlash_122 = p->options.windlash_122;
+  options.copies_ignore_target = p->options.copies_ignore_target;
   options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11759,6 +11768,7 @@ void shaman_t::init_spells()
 
     stormflurry_chain = options.stormflurry_chain > 0 || ( options.stormflurry_chain < 0 && ad_buff->ok() );
     windlash_122 = options.windlash_122 > 0 || ( options.windlash_122 < 0 && ad_buff->ok() );
+    copies_ignore_target = options.copies_ignore_target > 0 || ( options.copies_ignore_target < 0 && ad_buff->ok() );
   }
 
   parse_player_effects_t::init_spells();
