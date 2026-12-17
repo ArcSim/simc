@@ -1513,8 +1513,9 @@ public:
     double void_flames_cap = 0.5;
     // 12.2 tier: reproduce the old PTR bug where Shadowflame Weapon stopped melee Hot Hand procs
     bool shadowflame_hot_hand_bug = false;
-    // 12.2 PTR: Shadowflame Attack hits harder than its data (Flametongue Attack's); 1 = as designed
-    double shadowflame_attack_mul = 1.15;
+    // 12.2 PTR: multiplier on Shadowflame Attack. 1 = its data, which 2 of 3 logged players match; the rest hit for 1.2x
+    // from an unknown source
+    double shadowflame_attack_mul = 1.0;
     double lively_totems_base_chance = 0.06;
 
     // Surging totem whiff
@@ -4590,8 +4591,7 @@ struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
   {
     may_crit = background      = true;
 
-    // 12.2 PTR logs (13 players, Dec 8-10): Shadowflame Attack per hit is a median 15% above the same data as
-    // Flametongue Attack, which matches the sim; crit chance and crit damage are unchanged
+    // 12.2 PTR logs (32 players, Dec 8-17): 20 players match the data, 12 hit for 1.2x it, none in between
     if ( player->spell.mid3_enh_2pc->ok() )
     {
       base_multiplier *= player->options.shadowflame_attack_mul;
