@@ -1255,6 +1255,8 @@ public:
   // Stormflurry: place in the chain of the repeat that is hitting now (1 = the first repeat)
   bool stormflurry_chain;
   unsigned stormflurry_chain_n;
+  // 12.2 Windlash: its own weapon damage percent instead of the auto attack bonus
+  bool windlash_122;
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
   bool ad_last_strike_stormblast;
@@ -1557,6 +1559,9 @@ public:
     // Chained Stormflurry repeats hit for 40% / their place in the chain (logs, live and 12.2): -1 = by game data
     // (12.2 data: on, live: off), 0 = 40% every time, 1 = on
     int stormflurry_chain = -1;
+    // Windlash hits for its data's 433% weapon damage, without the auto attack bonus normal swings get (12.2 logs: 0.83
+    // of a normal swing; live logs: about 1): -1 = by game data (12.2 data: on, live: off), 0 = like a normal swing, 1 = on
+    int windlash_122 = -1;
     // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
     // 10-stack spend), 1 = 12.2 rule
     int ls_122 = -1;
@@ -2034,6 +2039,7 @@ public:
       ad_122_strike_mul( 1.0 ),
       stormflurry_chain( false ),
       stormflurry_chain_n( 1U ),
+      windlash_122( false ),
       ls_122( false ),
       ad_last_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
@@ -4890,6 +4896,18 @@ struct windlash_t : public shaman_attack_t
     weapon_multiplier                             = 1.0;
     base_execute_time                             = w->swing_time;
     trigger_gcd                                   = timespan_t::zero();
+  }
+
+  double action_multiplier() const override
+  {
+    double m = shaman_attack_t::action_multiplier();
+
+    if ( p()->windlash_122 )
+    {
+      m *= data().effectN( 1 ).percent() / p()->auto_attack_multiplier;
+    }
+
+    return m;
   }
 
   // Windlash is a special ability, but treated as an autoattack in terms of proccing
@@ -11077,6 +11095,7 @@ void shaman_t::create_options()
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
   add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, 0, 1 ) );
   add_option( opt_int( "shaman.stormflurry_chain", options.stormflurry_chain, -1, 1 ) );
+  add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
@@ -11157,6 +11176,7 @@ void shaman_t::copy_from( player_t* source )
   options.ad_122 = p->options.ad_122;
   options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
   options.stormflurry_chain = p->options.stormflurry_chain;
+  options.windlash_122 = p->options.windlash_122;
   options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11738,6 +11758,7 @@ void shaman_t::init_spells()
     ls_122 = options.ls_122 > 0 || ( options.ls_122 < 0 && ad_buff->ok() );
 
     stormflurry_chain = options.stormflurry_chain > 0 || ( options.stormflurry_chain < 0 && ad_buff->ok() );
+    windlash_122 = options.windlash_122 > 0 || ( options.windlash_122 < 0 && ad_buff->ok() );
   }
 
   parse_player_effects_t::init_spells();
