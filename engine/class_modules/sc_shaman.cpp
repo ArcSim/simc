@@ -1543,8 +1543,8 @@ public:
     // Casts in the Doom Winds window after a proc neither count nor proc. Exactly one rule runs:
     // -1 = by game data (12.2 data has no deck: the rise rule; live: the deck), 0 = deck, 1 = rise.
     int asc_dw_rise = -1;
-    double asc_dw_rise_base = 0.007155;
-    double asc_dw_rise_step = 0.01326;
+    double asc_dw_rise_base = 0.01;
+    double asc_dw_rise_step = 0.012;
     // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
     double asc_dw_proc_duration = 0.0;
     // Deeply Rooted Elements what-if (no game data): 0 = the deck, 1 = a per-stack chance rising per spender cast
