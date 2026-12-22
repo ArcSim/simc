@@ -5168,7 +5168,7 @@ struct metamorphosis_t : public mass_acceleration_trigger_t<demon_hunter_spell_t
 
           if ( sim->dbc->wowv() >= wowv_t( 12, 1, 5 ) )
           {
-            dh()->cooldown.soul_immolation->reset( false );
+            dh()->cooldown.soul_immolation->reset( false, -1 );
           }
           else
           {
@@ -6187,6 +6187,11 @@ struct soul_immolation_heal_t : public demon_hunter_heal_t
   {
     tick_energize_action = p->get_background_action<demon_hunter_energize_t>( fmt::format( "{}_energize", name() ),
                                                                               p->spec.soul_immolation_energize );
+  }
+
+  dot_t* get_dot( player_t* ) override
+  {
+    return demon_hunter_heal_t::get_dot( dh() );
   }
 
   void execute() override

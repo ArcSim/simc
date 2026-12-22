@@ -9343,6 +9343,9 @@ struct breath_of_sindragosa_t final : public death_knight_spell_t
     p()->cooldown.empower_rune_weapon->reset(
         false, as<int>( p()->spell.breath_of_sindragosa_erw_refund->effectN( 1 ).base_value() ) );
 
+    if ( p()->buffs.breath_of_sindragosa->check() ) // recasting while active triggers the rune refund normally triggered from expiration
+      p()->replenish_rune( rune_gen, p()->gains.breath_of_sindragosa );
+
     p()->background_actions.breath_of_sindragosa_tick->execute_on_target( target );
   }
 
@@ -11714,9 +11717,9 @@ struct howling_blast_t final : public death_knight_spell_t
     {
       if ( !p()->buffs.cryogenic_chamber->at_max_stacks() )
       {
+        p()->buffs.cryogenic_chamber->trigger();
         debug_cast<buffs::cryogenic_chamber_buff_t*>( p()->buffs.cryogenic_chamber )->damage +=
             state->result_amount * p()->talent.frost.cryogenic_chamber->effectN( 1 ).percent();
-        p()->buffs.cryogenic_chamber->trigger();
       }
       else if ( p()->buffs.cryogenic_chamber->check() )
       {
@@ -13605,7 +13608,8 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
     }
 
     if ( sets->has_set_bonus( DEATH_KNIGHT_FROST, MID3, B2) )
-      cooldown.empower_rune_weapon->adjust( -sets->set( DEATH_KNIGHT_FROST, MID3, B2 )->effectN( 1 ).time_value() );
+      cooldown.empower_rune_weapon->adjust( -sets->set( DEATH_KNIGHT_FROST, MID3, B2 )->effectN( 1 ).time_value() *
+                                            decrement_count );
   } );
 }
 
