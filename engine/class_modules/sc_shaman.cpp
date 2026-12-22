@@ -1248,10 +1248,12 @@ public:
   timespan_t dre_last_proc;
 
   // 12.2 Arc Discharge (Tempest resets Lava Lash, which deals more damage and casts a strike): active
-  // for this actor, the running strike's damage multiplier, and the Stormblast state of the last cast strike
-  // (PTR logs: the free strike carries it and ignores the current Stormblast stacks)
+  // for this actor, and the running strike's damage multiplier
   bool ad_122;
   double ad_122_strike_mul;
+  // Until build 71601 every stack added to the free strike, and the strike neither spent Stormblast nor Stormflurried
+  bool ad_122_stacks_add;
+  bool ad_122_strike_procs;
   // Stormflurry: place in the chain of the repeat that is hitting now (1 = the first repeat)
   bool stormflurry_chain;
   unsigned stormflurry_chain_n;
@@ -1261,7 +1263,8 @@ public:
   bool copies_ignore_target;
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
-  bool ad_last_strike_stormblast;
+  // Stormblast state of the free strike: its own from build 71601, before that the last cast strike's
+  bool ad_strike_stormblast;
   // 12.2 tier 2pc: time of the last Lava Lash roll for Void Flames
   timespan_t void_flames_last_roll;
 
@@ -1560,8 +1563,12 @@ public:
     // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
     // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
     int ad_122 = -1;
-    // 12.2 Arc Discharge strike effectiveness per stack the Lava Lash had (0 = always 1 stack's worth)
-    int ad_122_strike_stacks = 1;
+    // 12.2 Arc Discharge strike effectiveness counts every stack the Lava Lash had: -1 = by game data (yes until build
+    // 71601 flagged the buff's effects as not stacking), 0 = always 1 stack's worth, 1 = on
+    int ad_122_strike_stacks = -1;
+    // 12.2 Arc Discharge strike spends a Stormblast stack and can Stormflurry: -1 = by game data (from build 71601),
+    // 0 = off (it repeats the last cast strike's Stormblast), 1 = on
+    int ad_122_strike_procs = -1;
     // Chained Stormflurry repeats hit for 40% / their place in the chain (logs, live and 12.2): -1 = by game data
     // (12.2 data: on, live: off), 0 = 40% every time, 1 = on
     int stormflurry_chain = -1;
@@ -2048,12 +2055,14 @@ public:
       dre_last_proc( timespan_t::min() ),
       ad_122( false ),
       ad_122_strike_mul( 1.0 ),
+      ad_122_stacks_add( false ),
+      ad_122_strike_procs( false ),
       stormflurry_chain( false ),
       stormflurry_chain_n( 1U ),
       windlash_122( false ),
       copies_ignore_target( false ),
       ls_122( false ),
-      ad_last_strike_stormblast( false ),
+      ad_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
@@ -2171,6 +2180,7 @@ public:
   void trigger_mid3_elemental_4pc( player_t* target );
   void trigger_elemental_assault( const action_state_t* state );
   void trigger_stormflurry( const action_state_t* state );
+  void trigger_stormflurry( action_t* strike, player_t* target, bool stormblast );
   double stormflurry_multiplier() const;
   void trigger_imbuement_mastery( const action_state_t* state );
   void trigger_whirling_fire( const action_state_t* state );
@@ -5792,7 +5802,7 @@ struct stormstrike_base_t : public shaman_attack_t
     auto state = debug_cast<stormstrike_state_t*>( s );
     if ( strike_type == strike_variant::ARC_DISCHARGE )
     {
-      state->stormblast = p()->talent.stormblast.ok() && p()->ad_last_strike_stormblast;
+      state->stormblast = p()->talent.stormblast.ok() && p()->ad_strike_stormblast;
     }
     else
     {
@@ -5820,7 +5830,10 @@ struct stormstrike_base_t : public shaman_attack_t
     {
       p()->buff.stormsurge->consume( this, 1 );
       p()->buff.stormblast->consume( this, 1 );
-      p()->ad_last_strike_stormblast = debug_cast<const stormstrike_state_t*>( execute_state )->stormblast;
+      if ( !p()->ad_122_strike_procs )
+      {
+        p()->ad_strike_stormblast = debug_cast<const stormstrike_state_t*>( execute_state )->stormblast;
+      }
     }
 
     if ( result_is_hit( execute_state->result ) )
@@ -5839,8 +5852,8 @@ struct stormstrike_base_t : public shaman_attack_t
       }
     }
 
-    // PTR logs: the Arc Discharge strike never Stormflurries and leaves Lightning Strikes alone (it
-    // still gets the damage bonus)
+    // PTR logs: the Arc Discharge strike leaves Lightning Strikes alone (it still gets the damage bonus). Its
+    // Stormflurry (from build 71601) is rolled when it is cast, before it hits: trigger_arc_discharge_strike
     if ( strike_type != strike_variant::ARC_DISCHARGE )
     {
       p()->trigger_stormflurry( execute_state );
@@ -6867,6 +6880,11 @@ struct chain_lightning_t : public chained_base_t
     if ( sv == strike_variant::ARC_DISCHARGE )
     {
       m *= p()->ad_122_strike_mul;
+    }
+
+    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) )
+    {
+      m *= p()->talent.ride_the_lightning->effectN( 2 ).percent();
     }
 
     return m;
@@ -11168,7 +11186,8 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
   add_option( opt_int( "shaman.dre_dw_match", options.dre_dw_match, 0, 1 ) );
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
-  add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, 0, 1 ) );
+  add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, -1, 1 ) );
+  add_option( opt_int( "shaman.ad_122_strike_procs", options.ad_122_strike_procs, -1, 1 ) );
   add_option( opt_int( "shaman.stormflurry_chain", options.stormflurry_chain, -1, 1 ) );
   add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
   add_option( opt_int( "shaman.copies_ignore_target", options.copies_ignore_target, -1, 1 ) );
@@ -11251,6 +11270,7 @@ void shaman_t::copy_from( player_t* source )
   options.dre_dw_match = p->options.dre_dw_match;
   options.ad_122 = p->options.ad_122;
   options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
+  options.ad_122_strike_procs = p->options.ad_122_strike_procs;
   options.stormflurry_chain = p->options.stormflurry_chain;
   options.windlash_122 = p->options.windlash_122;
   options.copies_ignore_target = p->options.copies_ignore_target;
@@ -11832,6 +11852,12 @@ void shaman_t::init_spells()
     }
     ad_122 = specialization() == SHAMAN_ENHANCEMENT && talent.arc_discharge.ok() && ad_buff->ok() &&
              options.ad_122 != 0;
+
+    // Build 71601 flags the buff's effects as not stacking; its other Arc Discharge fix (Stormblast and Stormflurry)
+    // came in the same build and shows nowhere in the data
+    auto ad_fixed = ad_buff->ok() && ad_buff->effectN( 3 ).flags( spelleffect_attribute::EX_SUPPRESS_STACKING );
+    ad_122_stacks_add = options.ad_122_strike_stacks > 0 || ( options.ad_122_strike_stacks < 0 && !ad_fixed );
+    ad_122_strike_procs = options.ad_122_strike_procs > 0 || ( options.ad_122_strike_procs < 0 && ad_fixed );
 
     // The same 12.2-only buff marks 12.2 data for the Lightning Strikes rule
     ls_122 = options.ls_122 > 0 || ( options.ls_122 < 0 && ad_buff->ok() );
@@ -12511,6 +12537,11 @@ double shaman_t::stormflurry_multiplier() const
 
 void shaman_t::trigger_stormflurry( const action_state_t* state )
 {
+  trigger_stormflurry( state->action, state->target, debug_cast<const stormstrike_state_t*>( state )->stormblast );
+}
+
+void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool stormblast )
+{
   if ( !talent.stormflurry.ok() )
   {
     return;
@@ -12521,26 +12552,24 @@ void shaman_t::trigger_stormflurry( const action_state_t* state )
     return;
   }
 
-  auto a = state->action->id == 115356 ? action.stormflurry_ws : action.stormflurry_ss;
-  auto s = debug_cast<const stormstrike_state_t*>( state );
-  auto chained = static_cast<stormstrike_base_t*>( state->action )->strike_type == strike_variant::STORMFLURRY;
+  auto a = strike->id == 115356 ? action.stormflurry_ws : action.stormflurry_ss;
+  auto chained = static_cast<stormstrike_base_t*>( strike )->strike_type == strike_variant::STORMFLURRY;
   auto n = chained ? stormflurry_chain_n + 1 : 1U;
 
   timespan_t delay = rng().gauss<200,25>();
   if ( sim->debug )
   {
-    auto ss = static_cast<stormstrike_base_t*>( state->action );
+    auto ss = static_cast<stormstrike_base_t*>( strike );
     sim->out_debug.print(
       "{} scheduling stormflurry source={}, action={}, target={}, delay={}, chained={} stormblast={} chain_n={}",
-      name(), state->action->name(), a->name(), state->target->name(), delay,
-      static_cast<unsigned>( ss->strike_type ), s->stormblast, n );
+      name(), strike->name(), a->name(), target->name(), delay,
+      static_cast<unsigned>( ss->strike_type ), stormblast, n );
   }
 
   // Note, on live, the stormblast does not propagate to the stormflurried strikes, but rather
   // determines the state upon executing the strike
   make_event<stormstrike_t::stormflurry_event_t>( *sim, static_cast<stormstrike_base_t*>( a ),
-                                                 state->target, delay,
-                                                 s->stormblast, n );
+                                                 target, delay, stormblast, n );
 }
 
 void shaman_t::trigger_imbuement_mastery( const action_state_t* state )
@@ -12936,17 +12965,37 @@ void shaman_t::trigger_ancestor( ancestor_cast cast, const action_state_t* state
 void shaman_t::trigger_arc_discharge_strike( player_t* target, int stacks )
 {
   // PTR logs: the strike lands 368-404 ms (5th-95th percentile, median 384) after the Lava Lash, as a
-  // Windstrike during Ascendance. Effect #3 (effectiveness) counts every stack the Lava Lash had: from 2 stacks
-  // the strike, its Stormblast, Ride the Lightning and Crash Lightning proc all hit for 200%. Thorim's Invocation
-  // casts and Windfury don't scale.
-  make_event( *sim, rng().range( 365_ms, 405_ms ), [ this, target, stacks ]() {
+  // Windstrike during Ascendance. Until build 71601 effect #3 (effectiveness) counted every stack the Lava Lash had:
+  // from 2 stacks the strike, its Stormblast, Ride the Lightning and Crash Lightning proc all hit for 200%. Thorim's
+  // Invocation casts and Windfury don't scale.
+  auto hit_delay = rng().range( 365_ms, 405_ms );
+
+  // From build 71601 the strike is cast 25-65 ms after the Lava Lash: it spends a Stormblast stack and rolls Stormflurry
+  // there, so the first repeat lands before the strike itself and takes its Converging Storms
+  if ( ad_122_strike_procs )
+  {
+    make_event( *sim, rng().range( 25_ms, 65_ms ), [ this, target ]() {
+      if ( target->is_sleeping() )
+      {
+        return;
+      }
+
+      auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
+      ad_strike_stormblast = talent.stormblast.ok() && buff.stormblast->check() != 0;
+      buff.stormblast->consume( a, 1 );
+      sim->print_debug( "{} arc_discharge strike cast stormblast={}", name(), ad_strike_stormblast );
+      trigger_stormflurry( a, target, ad_strike_stormblast );
+    } );
+  }
+
+  make_event( *sim, hit_delay, [ this, target, stacks ]() {
     if ( target->is_sleeping() )
     {
       return;
     }
 
     ad_122_strike_mul = buff.arc_discharge->data().effectN( 3 ).percent() *
-      ( options.ad_122_strike_stacks > 0 ? stacks : 1 );
+      ( ad_122_stacks_add ? stacks : 1 );
     sim->print_debug( "{} arc_discharge strike stacks={} mul={}", name(), stacks, ad_122_strike_mul );
 
     auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
@@ -14457,7 +14506,7 @@ void shaman_t::reset()
   asc_dw_mw_trigger              = false;
   dre_casts                      = 0U;
   dre_last_proc                  = timespan_t::min();
-  ad_last_strike_stormblast      = false;
+  ad_strike_stormblast           = false;
   void_flames_last_roll          = timespan_t::zero();
   lava_surge_attempts_normalized = 0.0;
   action.ti_trigger = nullptr;
