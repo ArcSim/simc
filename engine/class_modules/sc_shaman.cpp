@@ -1241,6 +1241,7 @@ public:
   // Ascendance's Maelstrom Weapon Doom Winds: spender casts since the last proc (rise rule), when that
   // proc happened, and whether the Doom Winds being triggered comes from a proc (12.2: shorter buff)
   unsigned asc_dw_casts;
+  unsigned asc_dw_mw_spent;
   timespan_t asc_dw_last_proc;
   bool asc_dw_mw_trigger;
   // Deeply Rooted Elements what-if rise rule: spender casts since the last proc, and when it happened
@@ -1542,12 +1543,18 @@ public:
     // Chance on Crash Lightning target to sit in the Crash Lightning (Unleashed) puddle
     double crash_lightning_su_hit_chance = 0.9;
 
-    // Ascendance's Maelstrom Weapon Doom Winds, experimental 12.2 rule (fitted to PTR logs): each stack a
-    // spender consumes rolls base + step x N, N = spender casts since the last proc counting this one.
+    // Ascendance's Maelstrom Weapon Doom Winds, experimental 12.2 rule (fitted to PTR logs): a chance that rises
+    // with the Maelstrom Weapon spent since the last Doom Winds.
     // Casts in the Doom Winds window after a proc neither count nor proc. Exactly one rule runs:
     // -1 = by game data (12.2 data has no deck: the rise rule; live: the deck), 0 = deck, 1 = rise.
     int asc_dw_rise = -1;
-    double asc_dw_rise_base = 0.01;
+    double asc_dw_rise_base = 0.0;
+    // One roll per spender: chance = base + cast_step x stacks in the cast + mw_step x stacks spent since the last
+    // Doom Winds, a proc or a cast Ascendance (fit to 12.2 PTR logs)
+    double asc_dw_rise_cast_step = 0.02;
+    double asc_dw_rise_mw_step = 0.01;
+    int asc_dw_rise_asc_reset = 1;
+    // The earlier rule, used when cast_step is 0: every stack rolls base + step x spender casts since the last proc
     double asc_dw_rise_step = 0.012;
     // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
     double asc_dw_proc_duration = 0.0;
@@ -2053,6 +2060,7 @@ public:
       dre_attempts( 0U ),
       aws_counter(0U),
       asc_dw_casts( 0U ),
+      asc_dw_mw_spent( 0U ),
       asc_dw_last_proc( timespan_t::min() ),
       asc_dw_mw_trigger( false ),
       dre_casts( 0U ),
@@ -9164,6 +9172,11 @@ struct doom_winds_t : public shaman_attack_t
       else
       {
         p()->buff.doom_winds->trigger();
+        if ( p()->options.asc_dw_rise_asc_reset > 0 )
+        {
+          p()->asc_dw_casts = 0U;
+          p()->asc_dw_mw_spent = 0U;
+        }
       }
     }
     // During DRE-based Ascendance, Doom Winds does not get extension, only triggers for the special
@@ -11190,6 +11203,9 @@ void shaman_t::create_options()
 
   add_option( opt_int( "shaman.asc_dw_rise", options.asc_dw_rise, -1, 1 ) );
   add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.asc_dw_rise_cast_step", options.asc_dw_rise_cast_step, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.asc_dw_rise_mw_step", options.asc_dw_rise_mw_step, 0.0, 1.0 ) );
+  add_option( opt_int( "shaman.asc_dw_rise_asc_reset", options.asc_dw_rise_asc_reset, 0, 1 ) );
   add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
   add_option( opt_int( "shaman.dre_rise", options.dre_rise, 0, 1 ) );
@@ -11275,6 +11291,9 @@ void shaman_t::copy_from( player_t* source )
 
   options.asc_dw_rise = p->options.asc_dw_rise;
   options.asc_dw_rise_base = p->options.asc_dw_rise_base;
+  options.asc_dw_rise_cast_step = p->options.asc_dw_rise_cast_step;
+  options.asc_dw_rise_mw_step = p->options.asc_dw_rise_mw_step;
+  options.asc_dw_rise_asc_reset = p->options.asc_dw_rise_asc_reset;
   options.asc_dw_rise_step = p->options.asc_dw_rise_step;
   options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
   options.dre_rise = p->options.dre_rise;
@@ -12279,14 +12298,25 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
       if ( asc_dw_last_proc == timespan_t::min() || sim->current_time() - asc_dw_last_proc >= window )
       {
         ++asc_dw_casts;
-        auto chance = std::min( 1.0, options.asc_dw_rise_base + options.asc_dw_rise_step * asc_dw_casts );
-        for ( auto draw = 0U; draw < as<unsigned>( stacks ) && !success; ++draw )
+        auto chance = options.asc_dw_rise_base;
+        if ( options.asc_dw_rise_cast_step > 0.0 )
         {
+          chance = std::min( 1.0, chance + options.asc_dw_rise_cast_step * stacks +
+            options.asc_dw_rise_mw_step * asc_dw_mw_spent );
           success = rng().roll( chance );
         }
+        else
+        {
+          chance = std::min( 1.0, chance + options.asc_dw_rise_step * asc_dw_casts );
+          for ( auto draw = 0U; draw < as<unsigned>( stacks ) && !success; ++draw )
+          {
+            success = rng().roll( chance );
+          }
+        }
 
-        sim->print_debug( "{} doom_winds rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}",
-          name(), state->action->name(), stacks, asc_dw_casts, chance, success );
+        sim->print_debug( "{} doom_winds rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}, mw_since_proc={}",
+          name(), state->action->name(), stacks, asc_dw_casts, chance, success, asc_dw_mw_spent );
+        asc_dw_mw_spent += as<unsigned>( stacks );
       }
     }
     else
@@ -12307,6 +12337,7 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
     if ( success )
     {
       asc_dw_casts = 0U;
+      asc_dw_mw_spent = 0U;
       asc_dw_last_proc = sim->current_time();
       asc_dw_mw_trigger = true;
       action.doom_winds_asc->execute_on_target( state->target );
@@ -14518,6 +14549,7 @@ void shaman_t::reset()
   dre_attempts = 0U;
   aws_counter                    = 0U;
   asc_dw_casts                   = 0U;
+  asc_dw_mw_spent                = 0U;
   asc_dw_last_proc               = timespan_t::min();
   asc_dw_mw_trigger              = false;
   dre_casts                      = 0U;
