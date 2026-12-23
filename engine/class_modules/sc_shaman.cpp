@@ -1519,6 +1519,10 @@ public:
     double imbuement_mastery_base_chance = 0.07;
     // 12.2 tier 2pc: highest Void Flames chance per Lava Lash (PTR logs cap near 50%); 1 = plain RPPM
     double void_flames_cap = 0.5;
+    // 12.2 tier 4pc: Void Flames resets Lava Lash / Stormstrike. PTR logs: the Lava Lash reset did nothing before
+    // 12.2.0.71601 and works since, with no change in the spell data; the Stormstrike one cannot be told from logs
+    bool mid3_reset_ll = true;
+    bool mid3_reset_ss = true;
     // 12.2 tier: reproduce the old PTR bug where Shadowflame Weapon stopped melee Hot Hand procs
     bool shadowflame_hot_hand_bug = false;
     // 12.2 PTR: multiplier on Shadowflame Attack. 1 = its data, which 2 of 3 logged players match; the rest hit for 1.2x
@@ -4675,11 +4679,19 @@ struct void_flames_t : public shaman_spell_t
     // 12.2 tier 4pc: reset Stormstrike and Lava Lash, Elemental Infusion
     if ( p()->spell.mid3_enh_4pc->ok() )
     {
-      p()->cooldown.strike->reset( false );
-      p()->cooldown.lava_lash->reset( false );
+      auto strike_charges = p()->cooldown.strike->current_charge;
+      if ( p()->options.mid3_reset_ss )
+      {
+        p()->cooldown.strike->reset( false );
+      }
+      if ( p()->options.mid3_reset_ll )
+      {
+        p()->cooldown.lava_lash->reset( false );
+      }
       p()->buff.elemental_infusion->trigger();
-      sim->print_debug( "{} void_flames 4pc reset strike_up={} lava_lash_up={}", p()->name(), p()->cooldown.strike->up(),
-                        p()->cooldown.lava_lash->up() );
+      sim->print_debug( "{} void_flames 4pc reset strike_up={} lava_lash_up={} strike_charges={}->{}", p()->name(),
+                        p()->cooldown.strike->up(), p()->cooldown.lava_lash->up(), strike_charges,
+                        p()->cooldown.strike->current_charge );
     }
   }
 };
@@ -11206,6 +11218,8 @@ void shaman_t::create_options()
 
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
   add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
+  add_option( opt_bool( "shaman.mid3_reset_ll", options.mid3_reset_ll ) );
+  add_option( opt_bool( "shaman.mid3_reset_ss", options.mid3_reset_ss ) );
   add_option( opt_bool( "shaman.shadowflame_hot_hand_bug", options.shadowflame_hot_hand_bug ) );
   add_option( opt_float( "shaman.shadowflame_attack_mul", options.shadowflame_attack_mul, 0.0, 10.0 ) );
 
@@ -11284,6 +11298,8 @@ void shaman_t::copy_from( player_t* source )
   options.thunderstrike_ward_proc_chance = p->options.thunderstrike_ward_proc_chance;
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
   options.void_flames_cap = p->options.void_flames_cap;
+  options.mid3_reset_ll = p->options.mid3_reset_ll;
+  options.mid3_reset_ss = p->options.mid3_reset_ss;
   options.shadowflame_hot_hand_bug = p->options.shadowflame_hot_hand_bug;
   options.shadowflame_attack_mul = p->options.shadowflame_attack_mul;
   options.lively_totems_base_chance = p->options.lively_totems_base_chance;
