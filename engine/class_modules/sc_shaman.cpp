@@ -1262,6 +1262,8 @@ public:
   bool windlash_122;
   // Lightning Rod and Stormblast copy a hit that already has the target's damage taken effects and ignore them
   bool copies_ignore_target;
+  // Enhancement's guardian damage bonus reaches its totems' damage spells
+  bool totem_guardian_mul;
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
   // Stormblast state of the free strike: its own from build 71601, before that the last cast strike's
@@ -1589,6 +1591,9 @@ public:
     // Lightning Rod and Stormblast ignore the target's damage taken effects (spell attributes, live and 12.2 logs):
     // -1 = by game data (12.2 data: on, live: off), 0 = they count twice, 1 = on
     int copies_ignore_target = -1;
+    // Enhancement's totems (Tremor, Searing Bolt, Searing Volley) get the specialization's guardian damage bonus, as
+    // Surging Bolt does (live and 12.2 logs): -1 = by game data (12.2 data: on, live: off), 0 = off, 1 = on
+    int totem_guardian_mul = -1;
     // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
     // 10-stack spend), 1 = 12.2 rule
     int ls_122 = -1;
@@ -2073,6 +2078,7 @@ public:
       stormflurry_chain_n( 1U ),
       windlash_122( false ),
       copies_ignore_target( false ),
+      totem_guardian_mul( false ),
       ls_122( false ),
       ad_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
@@ -9518,6 +9524,11 @@ struct totem_pulse_action_t : public T
     }
 
     this->snapshot_flags = this->update_flags = this->snapshot_flags & ~( STATE_MUL_PET | STATE_TGT_MUL_PET );
+
+    if ( this->harmful && o()->totem_guardian_mul )
+    {
+      this->snapshot_flags = this->update_flags = this->snapshot_flags | STATE_MUL_PET;
+    }
   }
 
   shaman_t* o() const
@@ -11219,6 +11230,7 @@ void shaman_t::create_options()
   add_option( opt_int( "shaman.stormflurry_chain", options.stormflurry_chain, -1, 1 ) );
   add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
   add_option( opt_int( "shaman.copies_ignore_target", options.copies_ignore_target, -1, 1 ) );
+  add_option( opt_int( "shaman.totem_guardian_mul", options.totem_guardian_mul, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
@@ -11307,6 +11319,7 @@ void shaman_t::copy_from( player_t* source )
   options.stormflurry_chain = p->options.stormflurry_chain;
   options.windlash_122 = p->options.windlash_122;
   options.copies_ignore_target = p->options.copies_ignore_target;
+  options.totem_guardian_mul = p->options.totem_guardian_mul;
   options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11900,6 +11913,8 @@ void shaman_t::init_spells()
     stormflurry_chain = options.stormflurry_chain > 0 || ( options.stormflurry_chain < 0 && ad_buff->ok() );
     windlash_122 = options.windlash_122 > 0 || ( options.windlash_122 < 0 && ad_buff->ok() );
     copies_ignore_target = options.copies_ignore_target > 0 || ( options.copies_ignore_target < 0 && ad_buff->ok() );
+    totem_guardian_mul = specialization() == SHAMAN_ENHANCEMENT &&
+                         ( options.totem_guardian_mul > 0 || ( options.totem_guardian_mul < 0 && ad_buff->ok() ) );
   }
 
   parse_player_effects_t::init_spells();
