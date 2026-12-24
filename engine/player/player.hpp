@@ -833,6 +833,8 @@ struct player_t : public actor_t
     double worldsong_emitter_uptime = 0.7;
     // Midnight's Edge
     bool experimental_midnights_edge = false;
+    // Cosmic Communicator: the stat to earn (mastery, crit, haste)
+    std::string cosmic_communicator_stat = "mastery";
   } midnight_opts;
 
 private:

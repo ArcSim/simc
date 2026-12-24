@@ -5433,6 +5433,131 @@ void flickering_azerite_corestone( special_effect_t& effect )
   effect.custom_buff = stacking_buff;
 }
 
+// Cosmic Communicator
+// 1319390 Use driver, 120 s cooldown, 20 s
+// 1328445 Stat value
+// 1328468 / 1328473 / 1328474 Haste / Crit / Mastery buffs, 20 s (not in the extracted data)
+// The player picks the stat by what they do after using it: 5 damaging abilities = Mastery, 2 jumps = Crit,
+// moving to a spot = Haste. The few seconds that takes are not modelled.
+void cosmic_communicator( special_effect_t& effect )
+{
+  auto stat = STAT_MASTERY_RATING;
+  if ( util::str_compare_ci( effect.player->midnight_opts.cosmic_communicator_stat, "crit" ) )
+    stat = STAT_CRIT_RATING;
+  else if ( util::str_compare_ci( effect.player->midnight_opts.cosmic_communicator_stat, "haste" ) )
+    stat = STAT_HASTE_RATING;
+
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
+                           ->add_stat( stat, effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect ) )
+                           ->set_cooldown( 0_ms );
+}
+
+// Oblivion's Severed Claw
+// 1319843 Driver, e1: damage, e2: mastery, e3: single target damage bonus
+// 1324592 Damage
+// 1324601 Mastery buff
+void oblivions_severed_claw( special_effect_t& effect )
+{
+  struct abyssal_crush_t : public generic_proc_t
+  {
+    buff_t* might;
+    double single_target_mul;
+
+    abyssal_crush_t( const special_effect_t& e )
+      : generic_proc_t( e, "abyssal_crush", e.player->find_spell( 1324592 ) ),
+        single_target_mul( 1.0 + e.driver()->effectN( 3 ).percent() )
+    {
+      aoe         = -1;
+      base_dd_min = base_dd_max = e.driver()->effectN( 1 ).average( e );
+
+      might = create_buff<stat_buff_t>( e.player, e.player->find_spell( 1324601 ) )
+                  ->add_stat( STAT_MASTERY_RATING, e.driver()->effectN( 2 ).average( e ) );
+    }
+
+    double composite_aoe_multiplier( const action_state_t* s ) const override
+    {
+      double m = generic_proc_t::composite_aoe_multiplier( s );
+
+      if ( s->n_targets == 1 )
+        m *= single_target_mul;
+
+      return m;
+    }
+
+    void execute() override
+    {
+      generic_proc_t::execute();
+
+      if ( num_targets_hit == 1 )
+        might->trigger();
+    }
+  };
+
+  effect.execute_action = create_proc_action<abyssal_crush_t>( "abyssal_crush", effect );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
+// Extermination Authorization
+// 1312093 Driver, e1: mastery
+// 1312095 Buff
+void extermination_authorization( special_effect_t& effect )
+{
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.trigger() )
+                           ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) )
+                           ->set_rppm( RPPM_DISABLE );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
+// Soulflayer's Relic
+// 1323755 Use driver, 180 s cooldown, damage split between targets
+// 1323757 e1: damage, e2: crit (low chance, 5 s: not modelled)
+void soulflayers_relic( special_effect_t& effect )
+{
+  auto damage = create_proc_action<generic_aoe_proc_t>( "soulflayers_relic", effect, effect.driver() );
+  damage->base_dd_min = damage->base_dd_max =
+      effect.player->find_spell( 1323757 )->effectN( 1 ).average( effect ) * role_mult( effect );
+
+  effect.execute_action = damage;
+}
+
+// Prism of the Endless Cosmos
+// 1327566 Use driver, 180 s cooldown, 2 s cast (the cast is not modelled, so this is a best case)
+// 1319472 e1: damage per tick, e2: primary stat, e4: most targets for the stat
+// 1327596 Damage over time
+// 1327671 Stat buff
+void prism_of_the_endless_cosmos( special_effect_t& effect )
+{
+  struct orb_t : public generic_proc_t
+  {
+    buff_t* power;
+    int max_targets;
+
+    orb_t( const special_effect_t& e, const spell_data_t* values )
+      : generic_proc_t( e, "prism_of_the_endless_cosmos", e.player->find_spell( 1327596 ) ),
+        max_targets( as<int>( values->effectN( 4 ).base_value() ) )
+    {
+      aoe     = -1;
+      base_td = values->effectN( 1 ).average( e ) * role_mult( e );
+
+      power = create_buff<stat_buff_t>( e.player, e.player->find_spell( 1327671 ) )
+                  ->add_stat( e.player->convert_hybrid_stat( STAT_STR_AGI_INT ), values->effectN( 2 ).average( e ) );
+    }
+
+    void execute() override
+    {
+      generic_proc_t::execute();
+
+      if ( num_targets_hit <= max_targets )
+        power->trigger();
+    }
+  };
+
+  effect.execute_action =
+      create_proc_action<orb_t>( "prism_of_the_endless_cosmos", effect, effect.player->find_spell( 1319472 ) );
+}
+
 // Worldsong Emitter
 // 1319600 Driver
 // 1323882 Area Trigger
@@ -7410,6 +7535,14 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1319390, trinkets::cosmic_communicator );
+  register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
+  register_special_effect( 1319472, DISABLED_EFFECT );  // Prism of the Endless Cosmos' values
+  register_special_effect( 1328445, DISABLED_EFFECT );  // Cosmic Communicator's stat value
+  register_special_effect( 1319843, trinkets::oblivions_severed_claw );
+  register_special_effect( 1312093, trinkets::extermination_authorization );
+  register_special_effect( 1323755, trinkets::soulflayers_relic );
+  register_special_effect( 1323757, DISABLED_EFFECT );  // Soulflayer's Relic's values
   reset_version_check();
   // Weapons
   register_special_effect( { 1253357, 1253359 }, weapons::torments_duality );  // umbral sabre & radiant foil
