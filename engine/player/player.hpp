@@ -835,6 +835,8 @@ struct player_t : public actor_t
     bool experimental_midnights_edge = false;
     // Cosmic Communicator: the stat to earn (mastery, crit, haste)
     std::string cosmic_communicator_stat = "mastery";
+    // Chronosurge rolls on every ability hit (as the data says); false = only on casts
+    bool chronosurge_on_hit = true;
   } midnight_opts;
 
 private:

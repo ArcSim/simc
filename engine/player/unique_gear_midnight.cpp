@@ -7270,13 +7270,39 @@ void readiness( special_effect_t& effect )
 // 1328807 Buff
 void chronosurge( special_effect_t& effect )
 {
-  effect.player->sim->error( UNVERIFIED_IMPLEMENTATION,
-      "Chronosurge: Exact proc behaviour for Chronosurge is currently unverified. Current implementation overrides the default proc flags to only trigger from successful casts." );
-
-  effect.proc_flags_  = PF_CAST_SUCCESSFUL;
-  effect.proc_flags2_ = PF2_ALL_CAST;
   effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.driver()->effectN( 1 ).trigger() )
                            ->add_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) );
+
+  if ( !effect.player->midnight_opts.chronosurge_on_hit )
+  {
+    effect.player->sim->error( UNVERIFIED_IMPLEMENTATION,
+        "Chronosurge: Exact proc behaviour for Chronosurge is currently unverified. Current implementation overrides the default proc flags to only trigger from successful casts." );
+
+    effect.proc_flags_  = PF_CAST_SUCCESSFUL;
+    effect.proc_flags2_ = PF2_ALL_CAST;
+
+    new dbc_proc_callback_t( effect.player, effect );
+    return;
+  }
+
+  // Every damaging hit of an ability rolls, gained buffs do not. PTR logs of Enhancement: Windfury and Doom Winds hits roll too,
+  // while Lightning Rod, Ride the Lightning, Stormblast, Tempest, the weapon imbue and the Flame Shock from Lava Lash do not.
+  static const std::vector<unsigned> enhancement_hits = {
+    25504, 469270, 32175, 32176, 115357, 115360, 60103, 187874, 188196, 197214, 467283, 1218113, 1218116, 1218118 };
+
+  bool enhancement = effect.player->specialization() == SHAMAN_ENHANCEMENT;
+
+  effect.player->callbacks.register_callback_trigger_function(
+      effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
+      [ enhancement ]( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e ) {
+        if ( !s || s->result_amount <= 0 )
+          return false;
+
+        return !enhancement || range::contains( enhancement_hits, s->action->id );
+      } );
+
+  if ( enhancement )
+    effect.set_can_proc_from_procs( true );
 
   new dbc_proc_callback_t( effect.player, effect );
 }
