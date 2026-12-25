@@ -1270,6 +1270,7 @@ public:
   bool ad_strike_stormblast;
   // 12.2 tier 2pc: time of the last Lava Lash roll for Void Flames
   timespan_t void_flames_last_roll;
+  timespan_t void_flames_dry_time;
 
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
@@ -1520,7 +1521,9 @@ public:
     double earthquake_spell_power_coefficient = 0.3884;
 
     double imbuement_mastery_base_chance = 0.07;
-    // 12.2 tier 2pc: highest Void Flames chance per Lava Lash (PTR logs cap near 50%); 1 = plain RPPM
+    // 12.2 tier 2pc: Void Flames is a normal RPPM (at most 3.5 s count between two Lava Lashes, bad luck protection);
+    // 0 = no protection and a flat highest chance per Lava Lash, void_flames_cap
+    bool void_flames_rppm = true;
     double void_flames_cap = 0.5;
     // 12.2 tier 4pc: Void Flames resets Lava Lash / Stormstrike. PTR logs: the Lava Lash reset did nothing before
     // 12.2.0.71601 and works since, with no change in the spell data; the Stormstrike one cannot be told from logs
@@ -2082,6 +2085,7 @@ public:
       ls_122( false ),
       ad_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
+      void_flames_dry_time( timespan_t::zero() ),
       lava_surge_attempts_normalized( 0.0 ),
       tracker( this ),
       action(),
@@ -11245,6 +11249,7 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.earthquake_spell_power_coefficient", options.earthquake_spell_power_coefficient, 0.0, 100.0 ) );
 
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
+  add_option( opt_bool( "shaman.void_flames_rppm", options.void_flames_rppm ) );
   add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
   add_option( opt_bool( "shaman.mid3_reset_ll", options.mid3_reset_ll ) );
   add_option( opt_bool( "shaman.mid3_reset_ss", options.mid3_reset_ss ) );
@@ -11329,6 +11334,7 @@ void shaman_t::copy_from( player_t* source )
 
   options.thunderstrike_ward_proc_chance = p->options.thunderstrike_ward_proc_chance;
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
+  options.void_flames_rppm = p->options.void_flames_rppm;
   options.void_flames_cap = p->options.void_flames_cap;
   options.mid3_reset_ll = p->options.mid3_reset_ll;
   options.mid3_reset_ss = p->options.mid3_reset_ss;
@@ -13067,15 +13073,25 @@ void shaman_t::trigger_arc_discharge_strike( player_t* target, int stacks )
 
 void shaman_t::trigger_void_flames( player_t* target )
 {
-  // Data: 5 RPPM with haste, rolled by Lava Lash. PTR logs: the chance per Lava Lash grows with the time since the
-  // last one like that RPPM but stops near 50%, and Void Flames lands 26-48 ms after the Lava Lash
-  timespan_t since = std::min( sim->current_time() - void_flames_last_roll, 10_s );
+  // Data: 5 RPPM with haste, rolled by Lava Lash. PTR logs (2,568 Lava Lashes): the chance grows with the time since
+  // the last Lava Lash up to 3.5 s. Bad luck protection counts the time before this Lava Lash's own gap, which
+  // real_ppm_t would include. Void Flames lands 26-48 ms after the Lava Lash
+  timespan_t since = std::min( sim->current_time() - void_flames_last_roll, options.void_flames_rppm ? 3.5_s : 10_s );
   void_flames_last_roll = sim->current_time();
-  double chance = std::min( spell.mid3_enh_2pc->real_ppm() * cache.rppm_haste_coeff() * since.total_seconds() / 60.0,
-                            options.void_flames_cap );
+  double per_second = spell.mid3_enh_2pc->real_ppm() * cache.rppm_haste_coeff() / 60.0;
+  double chance = per_second * since.total_seconds();
+  if ( options.void_flames_rppm )
+  {
+    chance *= std::max( 1.0, 1.0 + ( void_flames_dry_time.total_seconds() * per_second - 1.5 ) * 3.0 );
+  }
+  else
+  {
+    chance = std::min( chance, options.void_flames_cap );
+  }
   bool proc = rng().roll( chance );
-  sim->print_debug( "{} void_flames roll since={} haste_coeff={} chance={} proc={}", name(), since.total_seconds(),
-                    cache.rppm_haste_coeff(), chance, proc );
+  sim->print_debug( "{} void_flames roll since={} haste_coeff={} chance={} proc={} dry={}", name(), since.total_seconds(),
+                    cache.rppm_haste_coeff(), chance, proc, void_flames_dry_time.total_seconds() );
+  void_flames_dry_time = proc ? timespan_t::zero() : void_flames_dry_time + since;
   if ( !proc )
   {
     return;
@@ -14571,6 +14587,7 @@ void shaman_t::reset()
   dre_last_proc                  = timespan_t::min();
   ad_strike_stormblast           = false;
   void_flames_last_roll          = timespan_t::zero();
+  void_flames_dry_time           = timespan_t::zero();
   lava_surge_attempts_normalized = 0.0;
   action.ti_trigger = nullptr;
 
