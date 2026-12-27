@@ -7285,10 +7285,14 @@ void chronosurge( special_effect_t& effect )
     return;
   }
 
-  // Every damaging hit of an ability rolls, gained buffs do not. PTR logs of Enhancement: Windfury and Doom Winds hits roll too,
-  // while Lightning Rod, Ride the Lightning, Stormblast, Tempest, the weapon imbue and the Flame Shock from Lava Lash do not.
+  // Every damaging hit of an ability rolls, on each target it hits; gained buffs do not. PTR logs of Enhancement on packs: Windfury,
+  // Doom Winds, Tempest and the Flame Shock hit roll too, while Lightning Rod, Ride the Lightning, Stormblast, the weapon imbue, Void
+  // Flames and the Crash Lightning hits from strikes do not.
+  effect.proc_flags2_ = PF2_ALL_HIT;
+
   static const std::vector<unsigned> enhancement_hits = {
-    25504, 469270, 32175, 32176, 115357, 115360, 60103, 187874, 188196, 197214, 467283, 1218113, 1218116, 1218118 };
+    25504, 469270, 32175, 32176, 115357, 115360, 60103, 187874, 188196, 188389, 188443, 197214, 452201, 467283, 1218113, 1218116,
+    1218118 };
 
   bool enhancement = effect.player->specialization() == SHAMAN_ENHANCEMENT;
 
@@ -7301,8 +7305,12 @@ void chronosurge( special_effect_t& effect )
         return !enhancement || range::contains( enhancement_hits, s->action->id );
       } );
 
+  // The list decides alone: Tempest rolls although it lacks the class ability flag
   if ( enhancement )
+  {
     effect.set_can_proc_from_procs( true );
+    effect.set_can_only_proc_from_class_abilities( false );
+  }
 
   new dbc_proc_callback_t( effect.player, effect );
 }
