@@ -1255,14 +1255,8 @@ public:
   // Until build 71601 every stack added to the free strike, and the strike neither spent Stormblast nor Stormflurried
   bool ad_122_stacks_add;
   bool ad_122_strike_procs;
-  // Stormflurry: place in the chain of the repeat that is hitting now (1 = the first repeat)
-  bool stormflurry_chain;
-  unsigned stormflurry_chain_n;
   // 12.2 Windlash: its own weapon damage percent instead of the auto attack bonus
   bool windlash_122;
-  // Lightning Rod and Stormblast copy a hit that already has all modifiers: Lightning Rod adds none of its own (caster or
-  // target), Stormblast none of the target's
-  bool copies_ignore_target;
   // 12.2 Lightning Strikes: counts Maelstrom Weapon stacks spent instead of needing a 10-stack spend
   bool ls_122;
   // Stormblast state of the free strike: its own from build 71601, before that the last cast strike's
@@ -1584,16 +1578,9 @@ public:
     // 12.2 Arc Discharge strike spends a Stormblast stack and can Stormflurry: -1 = by game data (from build 71601),
     // 0 = off (it repeats the last cast strike's Stormblast), 1 = on
     int ad_122_strike_procs = -1;
-    // Chained Stormflurry repeats hit for 40% / their place in the chain (logs, live and 12.2): -1 = by game data
-    // (12.2 data: on, live: off), 0 = 40% every time, 1 = on
-    int stormflurry_chain = -1;
     // Windlash hits for its data's 433% weapon damage, without the auto attack bonus normal swings get (12.2 logs: 0.83
     // of a normal swing; live logs: about 1): -1 = by game data (12.2 data: on, live: off), 0 = like a normal swing, 1 = on
     int windlash_122 = -1;
-    // Lightning Rod takes no modifiers of its own, Stormblast none of the target's (spell attributes, live and 12.2 logs):
-    // -1 = by game data (12.2 data: on, live: off), 0 = as upstream (Lightning Rod counts Versatility twice, Stormblast
-    // the target's damage taken effects), 1 = on
-    int copies_ignore_target = -1;
     // Lightning Strikes: -1 = by game data (12.2 data: counts stacks spent), 0 = live rule (bugs=1: a
     // 10-stack spend), 1 = 12.2 rule
     int ls_122 = -1;
@@ -2074,10 +2061,7 @@ public:
       ad_122_strike_mul( 1.0 ),
       ad_122_stacks_add( false ),
       ad_122_strike_procs( false ),
-      stormflurry_chain( false ),
-      stormflurry_chain_n( 1U ),
       windlash_122( false ),
-      copies_ignore_target( false ),
       ls_122( false ),
       ad_strike_stormblast( false ),
       void_flames_last_roll( timespan_t::zero() ),
@@ -2198,8 +2182,7 @@ public:
   void trigger_mid3_elemental_4pc( player_t* target );
   void trigger_elemental_assault( const action_state_t* state );
   void trigger_stormflurry( const action_state_t* state );
-  void trigger_stormflurry( action_t* strike, player_t* target, bool stormblast );
-  double stormflurry_multiplier() const;
+  void trigger_stormflurry( action_t* strike, player_t* target, bool stormblast, unsigned n_chain = 0U );
   void trigger_imbuement_mastery( const action_state_t* state );
   void trigger_whirling_fire( const action_state_t* state );
   void trigger_stormblast( const action_state_t* state );
@@ -2229,7 +2212,7 @@ public:
   // Midnight Triggers
   void trigger_ride_the_lightning( const action_state_t* state, action_t* trigger );
   void trigger_thorims_invocation( const action_state_t* state );
-  void trigger_crash_lightning_proc( const action_state_t* state, strike_variant t );
+  void trigger_crash_lightning_proc( const action_state_t* state, strike_variant t, unsigned n_chain = 0U );
 
   // Legendary
   void trigger_deeply_rooted_elements( const action_state_t* state ); // 11.1 version
@@ -4614,7 +4597,7 @@ struct stormblast_t : public shaman_attack_t
   {
     shaman_attack_t::init();
 
-    snapshot_flags = update_flags = STATE_MUL_SPELL_DA | ( p()->copies_ignore_target ? 0 : STATE_TGT_MUL_DA );
+    snapshot_flags = update_flags = STATE_MUL_SPELL_DA;
 
     may_proc_hot_hand = false;
     may_proc_ability_procs = false;
@@ -4636,11 +4619,7 @@ struct lightning_rod_damage_t : public shaman_spell_t
   {
     shaman_spell_t::init();
 
-    // A flat share of the damage it gathers: the caster's and the target's modifiers are in there already
-    if ( p()->copies_ignore_target )
-    {
-      snapshot_flags = update_flags = 0;
-    }
+    snapshot_flags &= ~STATE_VERSATILITY;
   }
 };
 
@@ -4746,10 +4725,11 @@ struct crash_lightning_unleashed_t : public shaman_attack_t
 struct crash_lightning_attack_t : public shaman_attack_t
 {
   strike_variant strike_type; // Type of strike proccing the Crash Lightning damage
+  unsigned stormflurry_chain;
 
   crash_lightning_attack_t( shaman_t* p ) :
     shaman_attack_t( "crash_lightning_proc", p, p->find_spell( 195592 ) ),
-    strike_type( strike_variant::NORMAL )
+    strike_type( strike_variant::NORMAL ), stormflurry_chain( 0U )
   {
     weapon     = &( p->main_hand_weapon );
     background = true;
@@ -4768,7 +4748,8 @@ struct crash_lightning_attack_t : public shaman_attack_t
 
     if ( strike_type == strike_variant::STORMFLURRY )
     {
-      m *= p()->stormflurry_multiplier();
+      assert( stormflurry_chain > 0 );
+      m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
     }
 
     if ( strike_type == strike_variant::ARC_DISCHARGE )
@@ -4799,9 +4780,16 @@ struct crash_lightning_attack_t : public shaman_attack_t
   }
 
   // Inherit "strike type" from the ability that triggers the aoe Crash Lightning proc
-  void trigger( const action_state_t* strike_state, strike_variant st )
+  void trigger( const action_state_t* strike_state, strike_variant st, unsigned n_chain )
   {
+    if ( sim->debug )
+    {
+      sim->out_debug.print( "{} {} trigger strike_variant={}, chained={}",
+        player->name(), name(), static_cast<unsigned>( st ), n_chain );
+    }
+
     strike_type = st;
+    stormflurry_chain = n_chain;
     set_target( strike_state->target );
 
     // Snapshot state here as Crash Lightning buff may be scheduled to expire on the same timestamp.
@@ -4815,9 +4803,10 @@ struct crash_lightning_attack_t : public shaman_attack_t
 struct stormstrike_attack_state_t : public shaman_action_state_t
 {
   bool stormblast;
+  unsigned stormflurry_chain;
 
   stormstrike_attack_state_t( action_t* action_, player_t* target_ ) :
-    shaman_action_state_t( action_, target_ ), stormblast( false )
+    shaman_action_state_t( action_, target_ ), stormblast( false ), stormflurry_chain( 0U )
   { }
 
   void initialize() override
@@ -4825,6 +4814,7 @@ struct stormstrike_attack_state_t : public shaman_action_state_t
     shaman_action_state_t::initialize();
 
     stormblast = false;
+    stormflurry_chain = 0U;
   }
 
   void copy_state( const action_state_t* s ) override
@@ -4833,13 +4823,14 @@ struct stormstrike_attack_state_t : public shaman_action_state_t
 
     auto lbs = debug_cast<const stormstrike_attack_state_t*>( s );
     stormblast = lbs->stormblast;
+    stormflurry_chain = lbs->stormflurry_chain;
   }
 
   std::ostringstream& debug_str( std::ostringstream& s ) override
   {
     shaman_action_state_t::debug_str( s );
 
-    s << " stormblast=" << stormblast;
+    s << " stormblast=" << stormblast << " stormflurry_chain=" << stormflurry_chain;
 
     return s;
   }
@@ -4848,14 +4839,15 @@ struct stormstrike_attack_state_t : public shaman_action_state_t
 struct stormstrike_attack_t : public shaman_attack_t
 {
   bool stormblast_trigger;
+  unsigned stormflurry_chain;
   strike_variant strike_type;
 
   action_t* stormblast;
 
   stormstrike_attack_t( util::string_view n, shaman_t* player, const spell_data_t* s, weapon_t* w,
                         strike_variant sf = strike_variant::NORMAL )
-    : shaman_attack_t( n, player, s ), stormblast_trigger( false ), strike_type( sf ),
-      stormblast( nullptr )
+    : shaman_attack_t( n, player, s ), stormblast_trigger( false ), stormflurry_chain( 0U ),
+      strike_type( sf ), stormblast( nullptr )
   {
     background = true;
     may_miss = may_dodge = may_parry = false;
@@ -4894,13 +4886,14 @@ struct stormstrike_attack_t : public shaman_attack_t
   action_state_t* new_state() override
   { return new stormstrike_attack_state_t( this, target ); }
 
-  double action_multiplier() const override
+  double composite_da_multiplier( const action_state_t* s ) const override
   {
-    double m = shaman_attack_t::action_multiplier();
+    double m = shaman_attack_t::composite_da_multiplier( s );
 
     if ( strike_type == strike_variant::STORMFLURRY )
     {
-      m *= p()->stormflurry_multiplier();
+      assert( stormflurry_chain > 0 );
+      m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
     }
 
     if ( strike_type == strike_variant::ARC_DISCHARGE )
@@ -4917,6 +4910,7 @@ struct stormstrike_attack_t : public shaman_attack_t
 
     auto state = debug_cast<stormstrike_attack_state_t*>( s );
     state->stormblast = stormblast_trigger;
+    state->stormflurry_chain = stormflurry_chain;
   }
 
   void execute() override
@@ -4931,6 +4925,7 @@ struct stormstrike_attack_t : public shaman_attack_t
     }
 
     stormblast_trigger = false;
+    stormflurry_chain = 0U;
   }
 
   void impact( action_state_t* s ) override
@@ -5698,9 +5693,10 @@ struct lava_lash_t : public shaman_attack_t
 struct stormstrike_state_t : public shaman_action_state_t
 {
   bool stormblast;
+  unsigned stormflurry_chain;
 
   stormstrike_state_t( action_t* action_, player_t* target_ ) :
-    shaman_action_state_t( action_, target_ ), stormblast( false )
+    shaman_action_state_t( action_, target_ ), stormblast( false ), stormflurry_chain( 0U )
   { }
 
   void initialize() override
@@ -5708,6 +5704,7 @@ struct stormstrike_state_t : public shaman_action_state_t
     shaman_action_state_t::initialize();
 
     stormblast = false;
+    stormflurry_chain = 0U;
   }
 
   void copy_state( const action_state_t* s ) override
@@ -5716,13 +5713,14 @@ struct stormstrike_state_t : public shaman_action_state_t
 
     auto lbs = debug_cast<const stormstrike_state_t*>( s );
     stormblast = lbs->stormblast;
+    stormflurry_chain = lbs->stormflurry_chain;
   }
 
   std::ostringstream& debug_str( std::ostringstream& s ) override
   {
     shaman_action_state_t::debug_str( s );
 
-    s << " stormblast=" << stormblast;
+    s << " stormblast=" << stormblast << " stormflurry_chain=" << stormflurry_chain;
 
     return s;
   }
@@ -5736,10 +5734,10 @@ struct stormstrike_base_t : public shaman_attack_t
     player_t* target;
 
     bool stormblast;
-    unsigned chain_n;
+    unsigned n_chain;
 
     stormflurry_event_t( stormstrike_base_t* a, player_t* t, timespan_t delay, bool sb, unsigned n ) :
-      event_t( *a->player, delay ), action( a ), target( t ), stormblast( sb ), chain_n( n )
+      event_t( *a->player, delay ), action( a ), target( t ), stormblast( sb ), n_chain( n )
     { }
 
     const char* name() const override
@@ -5754,20 +5752,20 @@ struct stormstrike_base_t : public shaman_attack_t
         return;
       }
 
-      action->p()->stormflurry_chain_n = chain_n;
-      action->trigger_stormflurry( target, stormblast );
+      action->trigger_stormflurry( target, stormblast, n_chain );
       action->proc_stormflurry->occur();
     }
   };
 
   stormstrike_attack_t *mh, *oh;
   strike_variant strike_type;
+  unsigned stormflurry_chain;
   stats::proc_tracker_t* proc_stormflurry;
 
   stormstrike_base_t( shaman_t* player, util::string_view name, const spell_data_t* spell,
                       util::string_view options_str, strike_variant t = strike_variant::NORMAL )
     : shaman_attack_t( name, player, spell ), mh( nullptr ), oh( nullptr ),
-      strike_type( t ), proc_stormflurry( nullptr )
+      strike_type( t ), stormflurry_chain( 0U ), proc_stormflurry( nullptr )
   {
     parse_options( options_str );
 
@@ -5803,7 +5801,7 @@ struct stormstrike_base_t : public shaman_attack_t
     }
   }
 
-  void trigger_stormflurry( player_t* t, bool stormblast )
+  void trigger_stormflurry( player_t* t, bool stormblast, unsigned n_chain )
   {
     auto s = get_state();
 
@@ -5814,6 +5812,7 @@ struct stormstrike_base_t : public shaman_attack_t
     // carried over. On live, stormflurries never "benefited" from Stormbringer in terms of being
     // able to proc a Stormblast.
     ss->stormblast = stormblast;
+    ss->stormflurry_chain = n_chain;
 
     pre_execute_state = s;
 
@@ -5868,15 +5867,17 @@ struct stormstrike_base_t : public shaman_attack_t
     {
       auto ss = debug_cast<const stormstrike_state_t*>( execute_state );
       mh->stormblast_trigger = ss->stormblast;
+      mh->stormflurry_chain = ss->stormflurry_chain;
       mh->execute_on_target( execute_state->target );
       if ( oh )
       {
         oh->stormblast_trigger = ss->stormblast;
+        oh->stormflurry_chain = ss->stormflurry_chain;
         oh->execute_on_target( execute_state->target );
       }
       if ( p()->buff.crash_lightning->up() )
       {
-        p()->trigger_crash_lightning_proc( execute_state, strike_type );
+        p()->trigger_crash_lightning_proc( execute_state, strike_type, ss->stormflurry_chain );
       }
     }
 
@@ -6752,6 +6753,7 @@ struct chained_base_t : public shaman_spell_t
 struct chain_lightning_t : public chained_base_t
 {
   strike_variant sv;
+  unsigned stormflurry_chain;
 
   chain_lightning_t( shaman_t* player, util::string_view options_str ) :
     chain_lightning_t( player, "chain_lightning", player->talent.chain_lightning,
@@ -6771,7 +6773,7 @@ struct chain_lightning_t : public chained_base_t
     unsigned t, util::string_view options_str )
     : chained_base_t( player, name_str, t, spell,
         player->spec.maelstrom->effectN( 5 ).resource( RESOURCE_MAELSTROM ), options_str ),
-        sv( strike_variant::NORMAL )
+        sv( strike_variant::NORMAL ), stormflurry_chain( 0U )
   {
     if ( player->mastery.elemental_overload->ok() )
     {
@@ -6829,9 +6831,15 @@ struct chain_lightning_t : public chained_base_t
     }
   }
 
-  void trigger( strike_variant sv_, player_t* target )
+  void trigger( strike_variant sv_, player_t* target, unsigned n_chain = 0U )
   {
+    if ( sim->debug )
+    {
+      sim->out_debug.print( "{} {} trigger strike_variant={}, chained={}",
+        player->name(), name(), static_cast<unsigned>( sv_ ), n_chain );
+    }
     sv = sv_;
+    stormflurry_chain = n_chain;
 
     execute_on_target( target );
   }
@@ -6902,7 +6910,8 @@ struct chain_lightning_t : public chained_base_t
 
     if ( sv == strike_variant::STORMFLURRY )
     {
-      m *= p()->stormflurry_multiplier();
+      assert( stormflurry_chain > 0 );
+      m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
     }
 
     if ( sv == strike_variant::ARC_DISCHARGE )
@@ -11214,9 +11223,7 @@ void shaman_t::create_options()
   add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
   add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, -1, 1 ) );
   add_option( opt_int( "shaman.ad_122_strike_procs", options.ad_122_strike_procs, -1, 1 ) );
-  add_option( opt_int( "shaman.stormflurry_chain", options.stormflurry_chain, -1, 1 ) );
   add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
-  add_option( opt_int( "shaman.copies_ignore_target", options.copies_ignore_target, -1, 1 ) );
   add_option( opt_int( "shaman.ls_122", options.ls_122, -1, 1 ) );
 
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
@@ -11303,9 +11310,7 @@ void shaman_t::copy_from( player_t* source )
   options.ad_122 = p->options.ad_122;
   options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
   options.ad_122_strike_procs = p->options.ad_122_strike_procs;
-  options.stormflurry_chain = p->options.stormflurry_chain;
   options.windlash_122 = p->options.windlash_122;
-  options.copies_ignore_target = p->options.copies_ignore_target;
   options.ls_122 = p->options.ls_122;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11897,9 +11902,7 @@ void shaman_t::init_spells()
     // The same 12.2-only buff marks 12.2 data for the Lightning Strikes rule
     ls_122 = options.ls_122 > 0 || ( options.ls_122 < 0 && ad_buff->ok() );
 
-    stormflurry_chain = options.stormflurry_chain > 0 || ( options.stormflurry_chain < 0 && ad_buff->ok() );
     windlash_122 = options.windlash_122 > 0 || ( options.windlash_122 < 0 && ad_buff->ok() );
-    copies_ignore_target = options.copies_ignore_target > 0 || ( options.copies_ignore_target < 0 && ad_buff->ok() );
   }
 
   parse_player_effects_t::init_spells();
@@ -12576,18 +12579,14 @@ void shaman_t::trigger_elemental_assault( const action_state_t* state )
     } );
 }
 
-// Logs (live and 12.2): the first repeat of a strike hits for 40%, the second for 20%, the third for 13.3% and so on
-double shaman_t::stormflurry_multiplier() const
-{
-  return talent.stormflurry->effectN( 2 ).percent() / ( stormflurry_chain ? stormflurry_chain_n : 1U );
-}
-
 void shaman_t::trigger_stormflurry( const action_state_t* state )
 {
-  trigger_stormflurry( state->action, state->target, debug_cast<const stormstrike_state_t*>( state )->stormblast );
+  auto s = debug_cast<const stormstrike_state_t*>( state );
+
+  trigger_stormflurry( state->action, state->target, s->stormblast, s->stormflurry_chain );
 }
 
-void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool stormblast )
+void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool stormblast, unsigned n_chain )
 {
   if ( !talent.stormflurry.ok() )
   {
@@ -12600,23 +12599,21 @@ void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool sto
   }
 
   auto a = strike->id == 115356 ? action.stormflurry_ws : action.stormflurry_ss;
-  auto chained = static_cast<stormstrike_base_t*>( strike )->strike_type == strike_variant::STORMFLURRY;
-  auto n = chained ? stormflurry_chain_n + 1 : 1U;
+  // The chain belongs to its own cast: a strike cast (or thrown for free) meanwhile starts at the first repeat
+  n_chain++;
 
   timespan_t delay = rng().gauss<200,25>();
   if ( sim->debug )
   {
-    auto ss = static_cast<stormstrike_base_t*>( strike );
     sim->out_debug.print(
-      "{} scheduling stormflurry source={}, action={}, target={}, delay={}, chained={} stormblast={} chain_n={}",
-      name(), strike->name(), a->name(), target->name(), delay,
-      static_cast<unsigned>( ss->strike_type ), stormblast, n );
+      "{} scheduling stormflurry source={}, action={}, target={}, delay={}, chained={} stormblast={}",
+      name(), strike->name(), a->name(), target->name(), delay, n_chain, stormblast );
   }
 
   // Note, on live, the stormblast does not propagate to the stormflurried strikes, but rather
   // determines the state upon executing the strike
   make_event<stormstrike_t::stormflurry_event_t>( *sim, static_cast<stormstrike_base_t*>( a ),
-                                                 target, delay, stormblast, n );
+                                                 target, delay, stormblast, n_chain );
 }
 
 void shaman_t::trigger_imbuement_mastery( const action_state_t* state )
@@ -13200,8 +13197,9 @@ void shaman_t::trigger_ride_the_lightning( const action_state_t* state, action_t
       break;
     default: // Strikes
     {
+      auto ss = debug_cast<const stormstrike_state_t*>( state );
       auto strike = debug_cast<stormstrike_base_t*>( state->action );
-      cl->trigger( strike->strike_type, state->target );
+      cl->trigger( strike->strike_type, state->target, ss->stormflurry_chain );
       break;
     }
   }
@@ -13235,14 +13233,14 @@ void shaman_t::trigger_thorims_invocation( const action_state_t* state )
   }
 }
 
-void shaman_t::trigger_crash_lightning_proc( const action_state_t* state, strike_variant t )
+void shaman_t::trigger_crash_lightning_proc( const action_state_t* state, strike_variant t, unsigned n_chain )
 {
   if ( !talent.crash_lightning.ok() )
   {
     return;
   }
 
-  debug_cast<crash_lightning_attack_t*>( action.crash_lightning_aoe )->trigger( state, t );
+  debug_cast<crash_lightning_attack_t*>( action.crash_lightning_aoe )->trigger( state, t, n_chain );
 }
 
 // shaman_t::init_buffs =====================================================

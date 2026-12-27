@@ -1174,8 +1174,9 @@ struct rushing_wind_kick_t : monk_melee_attack_t
     {
       double cam = combined_type_t::composite_aoe_multiplier( state );
 
-      // Currently the per target hit multiplier starts AFTER the first target in-game, so single taraget there is 0% amplification.
-      double count = std::min( as<double>( state->n_targets ) - (p()->bugs ? 1.0 : 0.0),
+      // Currently the per target hit multiplier starts AFTER the first target in-game, so single taraget there is 0%
+      // amplification.
+      double count = std::min( as<double>( state->n_targets ) - ( p()->bugs ? 1.0 : 0.0 ),
                                p()->talent.windwalker.rushing_wind_kick_action->effectN( 2 ).base_value() );
       double mult  = 1.0 + count * p()->talent.windwalker.rushing_wind_kick_action->effectN( 1 ).percent();
       cam *= mult;
@@ -1237,7 +1238,7 @@ struct rushing_wind_kick_t : monk_melee_attack_t
 
   bool ready() override
   {
-    if ( p()->buff.rushing_wind_kick->up() )
+    if ( p()->buff.rushing_wind_kick->check() )
       return monk_melee_attack_t::ready();
 
     return false;
@@ -1246,7 +1247,7 @@ struct rushing_wind_kick_t : monk_melee_attack_t
   void execute() override
   {
     monk_melee_attack_t::execute();
-    p()->buff.rushing_wind_kick->expire();
+    p()->buff.rushing_wind_kick->decrement();
 
     if ( mid3_ww_2pc )
       mid3_ww_2pc->execute_on_target( target );
@@ -1460,6 +1461,7 @@ struct blackout_kick_t : overwhelming_force_t<charred_passions_t<teachings_of_th
       {
         p()->cooldown.rising_sun_kick->reset( true );
         p()->buff.rushing_wind_kick->trigger();
+        p()->proc.rushing_wind_kick_cb_proc->occur();
       }
 
       double eb_chance = p()->talent.windwalker.energy_burst->effectN( 1 ).percent();
@@ -1878,6 +1880,7 @@ struct fists_of_fury_t : monk_melee_attack_t
     {
       p()->cooldown.rising_sun_kick->reset( true );
       p()->buff.rushing_wind_kick->trigger();
+      p()->proc.rushing_wind_kick_mid3_proc->occur();
     }
   }
 
@@ -6540,6 +6543,9 @@ void monk_t::create_buffs()
       talent.conduit_of_the_celestials.heart_of_the_jade_serpent->ok(), this, "heart_of_the_jade_serpent",
       talent.conduit_of_the_celestials.heart_of_the_jade_serpent_buff );
 
+  if ( dbc->wowv() >= "12.2" )
+    buff.heart_of_the_jade_serpent->set_refresh_behavior( buff_refresh_behavior::EXTEND );
+
   if ( dbc->wowv() < "12.2" )
   {
     buff.heart_of_the_jade_serpent_yulons_avatar = make_buff_fallback(
@@ -6645,6 +6651,8 @@ void monk_t::init_procs()
   proc.blackout_combo_keg_smash       = get_proc( "Blackout Combo - Keg Smash" );
   proc.charred_passions               = get_proc( "Charred Passions" );
   proc.elusive_footwork_proc          = get_proc( "Elusive Footwork" );
+  proc.rushing_wind_kick_cb_proc      = get_proc( "Rushing Wind Kick - Combo Breaker" );
+  proc.rushing_wind_kick_mid3_proc    = get_proc( "Rushing Wind Kick - Midnight 3 Four-Piece" );
   proc.salsalabims_strength           = get_proc( "Sal'salabim Breath of Fire Reset" );
   proc.tranquil_spirit_expel_harm     = get_proc( "Tranquil Spirit - Expel Harm" );
   proc.tranquil_spirit_goto           = get_proc( "Tranquil Spirit - Gift of the Ox" );

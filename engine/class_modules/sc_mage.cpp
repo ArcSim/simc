@@ -2691,15 +2691,15 @@ struct arcane_orb_t final : public arcane_mage_spell_t
     arcane_mage_spell_t::execute();
 
     p()->trigger_arcane_charge();
-
-    // Not in spelldata: The cap is listed as a tooltip variable in the description, rather than a data field
-    int salvo = as<int>( p()->talents.expanded_mind->effectN( 2 ).base_value() * std::min( 3, num_targets_hit ) );
-    p()->trigger_arcane_salvo( salvo_source, salvo );
   }
 
   void impact( action_state_t* s ) override
   {
     arcane_mage_spell_t::impact( s );
+
+    // Not in spelldata: The cap is listed as a tooltip variable in the description, rather than a data field
+    if ( s->chain_target < 3 )
+      p()->trigger_arcane_salvo( salvo_source, as<int>( p()->talents.expanded_mind->effectN( 2 ).base_value() ) );
 
     if ( p()->talents.splintering_orbs.ok() )
     {
@@ -2800,11 +2800,8 @@ struct arcane_barrage_t final : public arcane_mage_spell_t
     }
     else
     {
-      // TODO: The behavior currently does not match the tooltip:
-      // buff is granted on reaching max salvo, not gated behind consuming with barrage.
-      // TODO: (when fixed) Check if Arcane Soul barrages at max salvo, can trigger this repeatedly.
-      // if ( p()->sets->has_set_bonus( MAGE_ARCANE, MID3, B4 ) && p()->buffs.arcane_salvo->at_max_stacks() )
-      //   p()->buffs.void_focus->trigger( as<int>( p()->sets->set( MAGE_ARCANE, MID3, B4 )->effectN( 1 ).base_value() ) );
+      if ( p()->sets->has_set_bonus( MAGE_ARCANE, MID3, B4 ) && p()->buffs.arcane_salvo->at_max_stacks() )
+        p()->buffs.void_focus->trigger( as<int>( p()->sets->set( MAGE_ARCANE, MID3, B4 )->effectN( 1 ).base_value() ) );
 
       p()->buffs.arcane_salvo->expire();
     }
@@ -7451,13 +7448,7 @@ void mage_t::trigger_arcane_salvo( proc_t* source, int stacks, double chance )
       buff->predict();
 
     if ( buff->at_max_stacks() && old_stacks < new_stacks )
-    {
       buffs.intuition->trigger();
-
-      // Bug: Void Focus is granted on reaching max Salvo, not on consuming it with Barrage (see arcane_barrage_t).
-      if ( bugs && sets->has_set_bonus( MAGE_ARCANE, MID3, B4 ) )
-        buffs.void_focus->trigger( as<int>( sets->set( MAGE_ARCANE, MID3, B4 )->effectN( 1 ).base_value() ) );
-    }
 
     assert( source );
     for ( int i = 0; i < stacks; i++ )
