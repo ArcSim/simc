@@ -4579,6 +4579,9 @@ struct void_beam_t : public demon_hunter_spell_t
     tick_on_application  = false;
 
     tick_action = p->get_background_action<void_beam_tick_t>( "void_beam_tick", data().effectN( 1 ).trigger() );
+
+    // The set bonus holds the number of hits, the aura's duration is longer than the beam
+    dot_duration = base_tick_time * p->sets->set( DEMON_HUNTER_HAVOC, MID3, B4 )->effectN( 1 ).base_value();
   }
 
   // Behaves as a channeled spell, although we can't set channeled = true since it is background
