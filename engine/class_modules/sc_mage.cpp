@@ -3846,9 +3846,6 @@ struct filler_spell_t : custom_state_spell_t<Base, frostfire_data_t>
     if ( this->result_is_hit( s->result ) && apply_frostfire_empowerment( s ) )
     {
       double amount = s->result_total;
-      // TODO: Doesn't seem to benefit from crits on the main target
-      if ( this->p()->bugs )
-        amount /= 1.0 + s->result_crit_bonus;
       this->p()->action.frostfire_empowerment->execute_on_target( s->target, this->p()->talents.frostfire_empowerment->effectN( 2 ).percent() * amount );
     }
   }
@@ -3980,6 +3977,8 @@ struct glacial_assault_t final : public frost_mage_spell_t
   {
     background = proc = true;
     aoe = -1;
+    reduced_aoe_targets = 8;
+    full_amount_targets = 1;
     freezing_stacks = as<int>( p->talents.glacial_assault->effectN( 2 ).base_value() );
     affected_by.freeze_and_shatter_1 = true; // TODO: Technically, this is effect 5 that does it by label
   }
@@ -4121,6 +4120,17 @@ struct frostbolt_t final : public filler_spell_t<frost_mage_spell_t>
     filler_spell_t::init_finished();
   }
 
+  double composite_crit_chance() const override
+  {
+    double c = filler_spell_t::composite_crit_chance();
+
+    // Overflowing Energy's first effect lists Frostfire Bolt too
+    if ( frostfire )
+      c += p()->buffs.overflowing_energy->check() * p()->buffs.overflowing_energy->data().effectN( 1 ).percent();
+
+    return c;
+  }
+
   void do_schedule_travel( action_state_t* s, timespan_t time ) override
   {
     // TODO: Frostfire Bolt seems to always impact the cleave target first, which means
@@ -4210,6 +4220,7 @@ struct void_bolt_t final : public frost_mage_spell_t
     frost_mage_spell_t( n, p, p->find_spell( 1329980 ) )
   {
     background = proc = true;
+    affected_by.hand_of_frost = false;
 
     if ( p->sets->has_set_bonus( MAGE_FROST, MID3, B4 ) )
     {
@@ -4225,7 +4236,8 @@ struct void_bolt_t final : public frost_mage_spell_t
 
     if ( comet && result_is_hit( s->result ) && p()->cooldowns.void_comet->up() && rng().roll( comet_chance ) )
     {
-      p()->cooldowns.void_comet->start( comet_icd );
+      // The Orb pulse exactly 1 sec later finds the cooldown over only about half of the time
+      p()->cooldowns.void_comet->start( comet_icd + timespan_t::from_millis( rng().roll( 0.5 ) ? 0 : 10 ) );
       comet->execute_on_target( s->target );
     }
   }
@@ -5518,6 +5530,19 @@ struct controlled_instincts_t final : public spell_t
     }
 
     base_dd_min = base_dd_max = 1.0;
+  }
+
+  void execute() override
+  {
+    // 6 enemies are picked and the splinter's own target can be one of them
+    if ( player->bugs )
+    {
+      double n = static_cast<double>( sim->target_non_sleeping_list.size() );
+      aoe = as<int>( debug_cast<mage_t*>( player )->talents.controlled_instincts->effectN( 5 ).base_value() );
+      if ( n > 6 && rng().roll( 1.0 - 6.0 / n ) )
+        aoe++;
+    }
+    spell_t::execute();
   }
 };
 
