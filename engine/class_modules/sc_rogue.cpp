@@ -12077,7 +12077,25 @@ void rogue_t::init_special_effects()
         if ( rogue->bugs && spell->id() == rogue->spec.caustic_spatter_damage->id() )
           return;
 
-        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, multiplier, false, false, debuff->player );
+        double m = multiplier;
+        if ( rogue->specialization() == ROGUE_SUBTLETY )
+        {
+          const auto& talent = rogue->talent.subtlety;
+          if ( !s->action->data().ok() || s->action->data().get_school_type() != SCHOOL_SHADOW )
+          {
+            m *= 1.0 + talent.deeper_daggers->effectN( 1 ).percent();
+            m *= 1.0 + talent.veiltouched->effectN( 1 ).percent();
+            m *= 1.0 + talent.dark_brew->effectN( 2 ).percent();
+            m *= 1.0 + talent.ancient_arts_2->effectN( 2 ).percent();
+          }
+          else if ( rogue->buffs.lingering_darkness->check() )
+          {
+            // The spell itself is on the Lingering Darkness whitelist, a Shadow hit already has it
+            m /= rogue->buffs.lingering_darkness->stack_value_direct();
+          }
+        }
+
+        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, m, false, false, debuff->player );
       }
     };
 
