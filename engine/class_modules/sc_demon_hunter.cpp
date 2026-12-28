@@ -5870,6 +5870,8 @@ struct voidsurge_t : public surge_base_t
 {
   voidsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.voidsurge_damage )
   {
+    // 12/28/2026 Reduced beyond 5 targets, the spell data says 8
+    reduced_aoe_targets = 5;
   }
 
   void execute() override
