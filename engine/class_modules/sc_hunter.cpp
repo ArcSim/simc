@@ -3086,7 +3086,7 @@ struct main_pet_base_melee_t : public hunter_pet_melee_t<hunter_main_pet_base_t>
 
     trigger_beast_cleave( s, p()->hunter_pet_t::buffs.beast_cleave->default_value );
 
-    if ( o()->buffs.wyverns_cry->check() )
+    if ( o()->buffs.wyverns_cry->check() && p()->name_str != "natures_ally_pet" )
       o()->buffs.wyverns_cry->increment( 1, buff_t::DEFAULT_VALUE(), o()->buffs.wyverns_cry->remains() );
   }
 };
