@@ -3644,6 +3644,7 @@ struct heroic_strike_t : public slam_base_t
     : slam_base_t( name, p, p->spell.heroic_strike )
   {
     background = true;
+    from_fervor = true;  // Only Fervor of Battle makes this one
     applies_void_burn = false;
   }
 
