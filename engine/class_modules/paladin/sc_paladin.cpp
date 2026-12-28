@@ -3025,7 +3025,8 @@ struct dawnlight_t : public paladin_spell_t
     {
       background          = true;
       aoe                 = -1;
-      reduced_aoe_targets = p->talents.herald_of_the_sun.suns_avatar->effectN( 6 ).base_value();
+      reduced_aoe_targets = p->talents.herald_of_the_sun.suns_avatar->effectN( p->specialization() == PALADIN_RETRIBUTION ? 9 : 6 ).base_value();
+      full_amount_targets = 1;
     }
   };
   dawnlight_aoe_t* aoe_action;
