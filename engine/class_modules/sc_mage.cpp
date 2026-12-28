@@ -3901,6 +3901,17 @@ struct fireball_t final : public filler_spell_t<fire_mage_spell_t>
     }
   }
 
+  double composite_crit_chance() const override
+  {
+    double c = filler_spell_t::composite_crit_chance();
+
+    // Overflowing Energy's second effect lists Frostfire Bolt too
+    if ( frostfire )
+      c += p()->buffs.overflowing_energy->check() * p()->buffs.overflowing_energy->data().effectN( 2 ).percent();
+
+    return c;
+  }
+
   double composite_target_crit_chance( player_t* target ) const override
   {
     double c = filler_spell_t::composite_target_crit_chance( target );
