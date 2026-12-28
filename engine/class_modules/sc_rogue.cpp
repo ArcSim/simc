@@ -9425,7 +9425,7 @@ void actions::rogue_action_t<Base>::trigger_goremaws_bite( const action_state_t*
     return;
 
   // Damage multiplier is handled in the base_multiplier of goremaws_bite_finisher_damage_t
-  p()->active.goremaws_bite->trigger_residual_action( state );
+  p()->active.goremaws_bite->trigger_residual_action( state, 1.0, false );
 }
 
 // ==========================================================================
