@@ -12962,7 +12962,8 @@ double demon_hunter_t::fury_state_t::fury_drain_per_second( int stacks ) const
   {
     // Reduced while casting Collapsing Star / channeling Void Ray.
     // 2026-08-16 -- Remeasured on 12.1 to be a factor of 10.
-    drain *= 0.1;
+    // 12/28/2026 Factor of 8 on 12.2.0.71601
+    drain *= 0.125;
   }
 
   if ( drain_stacks < 1 )
