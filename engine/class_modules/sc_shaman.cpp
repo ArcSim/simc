@@ -4238,7 +4238,7 @@ struct fire_elemental_t : public primal_elemental_t
     meteor_t( fire_elemental_t* player, util::string_view options )
       : super( player, "meteor", player->find_spell( 117588 ), options )
     {
-      aoe = -1;
+      aoe = 8;
     }
   };
 
@@ -4326,6 +4326,7 @@ struct storm_elemental_t : public primal_elemental_t
 
       // parent spell (stormfury_t) has the damage increase percentage
       damage_amp = player->o()->find_spell( 157375 )->effectN( 2 ).percent();
+      reduced_aoe_targets = player->o()->find_spell( 157375 )->effectN( 3 ).base_value();
     }
 
     double action_multiplier() const override
