@@ -1478,6 +1478,10 @@ struct secondary_action_trigger_t : public event_t
     else
     {
       action->pre_execute_state = state;
+
+      // Shadow clones use the buffs that are up when they hit
+      if ( action->is_shadow_clone() )
+        action->snapshot_internal( state, action->snapshot_flags, action->amount_type( state ) );
     }
     
     action->execute();
@@ -1503,6 +1507,11 @@ private:
   bool exsanguinated;
 
 public:
+  // Decided at the cast for its shadow clones, everything else is read when they hit
+  bool cast_darkest_night = false;
+  bool cast_mid3_subtlety_2pc = false;
+  bool cast_stealthed = false;
+
   rogue_action_state_t( action_t* action, player_t* target ) :
     action_state_t( action, target ),
     action( dynamic_cast<T_ACTION*>( action ) ),
@@ -1516,6 +1525,9 @@ public:
     total_cp = 0;
     exsanguinated_rate = 1.0;
     exsanguinated = false;
+    cast_darkest_night = false;
+    cast_mid3_subtlety_2pc = false;
+    cast_stealthed = false;
   }
 
   std::ostringstream& debug_str( std::ostringstream& s ) override
@@ -1530,6 +1542,9 @@ public:
     const rogue_action_state_t* rs = debug_cast<const rogue_action_state_t*>( s );
     base_cp = rs->base_cp;
     total_cp = rs->total_cp;
+    cast_darkest_night = rs->cast_darkest_night;
+    cast_mid3_subtlety_2pc = rs->cast_mid3_subtlety_2pc;
+    cast_stealthed = rs->cast_stealthed;
     if ( copy_exsang )
     {
       exsanguinated_rate = rs->exsanguinated_rate;
@@ -1948,7 +1963,7 @@ public:
                            cold_blood_consumed_proc, 1_ms );
     register_consume_buff( p()->buffs.unshakeable_drive, ( p()->buffs.unshakeable_drive->is_affecting( &ab::data() ) ||
                                                            affected_by.unshakeable_drive_2 || ab::data().id() == p()->spec.mutilate->id() ),
-                           unshakeable_drive_consumed_proc, 201_ms, false, true ); // 2026-08-11 -- Delayed for Shadow Clone attacks
+                           unshakeable_drive_consumed_proc, 501_ms, false, true ); // 2026-08-11 -- Delayed for Shadow Clone attacks
     register_consume_buff( p()->buffs.silent_storm, p()->buffs.silent_storm->is_affecting_crit_chance( &ab::data() ), nullptr, 1_ms ); // MIDNIGHT TOCHECK Shadow Clone timing
     register_consume_buff( p()->buffs.symbolic_victory, p()->buffs.symbolic_victory->is_affecting( &ab::data() ),
                            nullptr, p()->bugs ? 0_ms : 1_ms, false, true ); // 2024-08-12 -- Consumed immediatey, does not work with Shadowy Finishers
@@ -2072,6 +2087,19 @@ public:
   }
 
   // Secondary Trigger Functions ==============================================
+
+  bool is_shadow_clone() const
+  {
+    return secondary_trigger_type == secondary_trigger::SHADOW_CLONE ||
+           secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE_CLONE;
+  }
+
+  void snapshot_cast( action_state_t* s ) const
+  {
+    cast_state( s )->cast_darkest_night = p()->buffs.darkest_night->check();
+    cast_state( s )->cast_mid3_subtlety_2pc = p()->buffs.mid3_subtlety_2pc->check();
+    cast_state( s )->cast_stealthed = p()->stealthed( STEALTH_STANCE );
+  }
 
   bool is_secondary_action() const
   { return secondary_trigger_type != secondary_trigger::NONE && ab::background == true; }
@@ -2468,7 +2496,8 @@ public:
     // Darkest Night
     if ( affected_by.darkest_night )
     {
-      if ( p()->buffs.darkest_night->up() && cast_state( state )->get_combo_points() >= COMBO_POINT_MAX )
+      const bool darkest_night = is_shadow_clone() ? cast_state( state )->cast_darkest_night : p()->buffs.darkest_night->up();
+      if ( darkest_night && cast_state( state )->get_combo_points() >= COMBO_POINT_MAX )
       {
         m *= 1.0 + p()->spell.darkest_night_buff->effectN( 2 ).percent();
       }
@@ -2600,7 +2629,15 @@ public:
       c += p()->spec.envenom->effectN( 5 ).percent() * p()->buffs.envenom->check();
     }
 
-    if ( affected_by.darkest_night_crit && p()->buffs.darkest_night->up() )
+    if ( is_shadow_clone() )
+    {
+      if ( affected_by.darkest_night_crit && ab::pre_execute_state && cast_state( ab::pre_execute_state )->cast_darkest_night &&
+           cast_state( ab::pre_execute_state )->get_combo_points() >= COMBO_POINT_MAX )
+      {
+        c += 1.0 + p()->spell.darkest_night_buff->effectN( 4 ).percent();
+      }
+    }
+    else if ( affected_by.darkest_night_crit && p()->buffs.darkest_night->up() )
     {
       if ( ab::pre_execute_state && cast_state( ab::pre_execute_state )->get_combo_points() >= COMBO_POINT_MAX )
       {
@@ -5495,7 +5532,7 @@ struct secret_technique_t : public rogue_attack_t
     {
       double m = shadow_clone_t::composite_da_multiplier( state );
 
-      if ( p()->buffs.mid3_subtlety_2pc->check() )
+      if ( cast_state( state )->cast_mid3_subtlety_2pc )
       {
         m *= p()->spec.mid3_subtlety_2pc_buff->effectN( 1 ).percent(); // Scripted value
       }
@@ -5547,7 +5584,7 @@ struct secret_technique_t : public rogue_attack_t
         m *= p()->cache.pet_damage_multiplier( state, true );
       }
 
-      if ( p()->buffs.mid3_subtlety_2pc->check() )
+      if ( cast_state( state )->cast_mid3_subtlety_2pc )
       {
         m *= p()->spec.mid3_subtlety_2pc_buff->effectN( 1 ).percent(); // Scripted value
       }
@@ -5648,6 +5685,7 @@ struct secret_technique_t : public rogue_attack_t
     auto player_state = player_attack->get_state();
     player_state->target = execute_state->target;
     player_attack->cast_state( player_state )->set_combo_points( cp, cp );
+    player_attack->snapshot_cast( player_state );
     player_attack->snapshot_internal( player_state, player_attack->snapshot_flags, player_attack->amount_type( player_state ) );
     player_attack->trigger_secondary_action( player_state );
 
@@ -5656,6 +5694,7 @@ struct secret_technique_t : public rogue_attack_t
     auto clone_state = clone_attack->get_state();
     clone_state->target = execute_state->target;
     clone_attack->cast_state( clone_state )->set_combo_points( cp, cp );
+    clone_attack->snapshot_cast( clone_state );
     clone_attack->snapshot_internal( clone_state, clone_attack->snapshot_flags, clone_attack->amount_type( clone_state ) );
     auto clone_state_2 = clone_attack->get_state( clone_state );
 
@@ -5671,10 +5710,10 @@ struct secret_technique_t : public rogue_attack_t
       auto clone_state_4pc = mid3_subtlety_4pc_attack->get_state();
       clone_state_4pc->target = execute_state->target;
       mid3_subtlety_4pc_attack->cast_state( clone_state_4pc )->set_combo_points( cp, cp );
+      mid3_subtlety_4pc_attack->snapshot_cast( clone_state_4pc );
       mid3_subtlety_4pc_attack->snapshot_internal( clone_state_4pc, mid3_subtlety_4pc_attack->snapshot_flags,
                                                    mid3_subtlety_4pc_attack->amount_type( clone_state_4pc ) );
-      mid3_subtlety_4pc_attack->trigger_secondary_action( clone_state_4pc, p()->buffs.ancient_arts->check() ?
-                                                          base_delay : base_delay + clone_delay_mid3_subtlety_4pc );
+      mid3_subtlety_4pc_attack->trigger_secondary_action( clone_state_4pc, 400_ms + clone_delay_mid3_subtlety_4pc );
     }
 
     // Manually expire Cold Blood due to special handling above
@@ -6054,11 +6093,11 @@ struct shuriken_storm_t: public rogue_attack_t
       affected_by.lingering_shadow.direct = true;
     }
 
-    double action_multiplier() const override
+    double composite_da_multiplier( const action_state_t* state ) const override
     {
-      double m = rogue_attack_t::action_multiplier();
+      double m = shadow_clone_t::composite_da_multiplier( state );
 
-      if ( p()->stealthed( STEALTH_STANCE ) )
+      if ( cast_state( state )->cast_stealthed )
       {
         m *= 1.0 + p()->spec.shuriken_storm_rank_2->effectN( 1 ).percent();
       }
@@ -6116,7 +6155,7 @@ struct shuriken_storm_t: public rogue_attack_t
     if ( p()->talent.subtlety.shuriken_tornado->ok() )
     {
       trigger_shadow_clone( execute_state, p()->active.shadow_clone_attack.shuriken_tornado,
-                            p()->talent.subtlety.shuriken_tornado->effectN( 1 ).percent(), 200_ms );
+                            p()->talent.subtlety.shuriken_tornado->effectN( 1 ).percent(), 500_ms );
     }
   }
 
@@ -8489,7 +8528,7 @@ void actions::rogue_action_t<Base>::trigger_shadow_techniques_cp( const action_s
     if ( p()->talent.subtlety.ancient_arts_1->ok() )
     {
       const double trigger_chance = p()->talent.subtlety.ancient_arts_1->effectN( 1 ).percent() * consume_stacks;
-      trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, 200_ms );
+      trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, 500_ms );
     }
   }
 
@@ -8515,7 +8554,7 @@ void actions::rogue_action_t<Base>::trigger_weaponmaster( const action_state_t* 
   if ( !tcd || tcd->down() )
     return;
 
-  if ( !trigger_shadow_clone( state, action, p()->talent.subtlety.weaponmaster->effectN( 1 ).percent(), 200_ms ) )
+  if ( !trigger_shadow_clone( state, action, p()->talent.subtlety.weaponmaster->effectN( 1 ).percent(), 500_ms ) )
     return;
 
   p()->procs.weaponmaster->occur();
@@ -8544,6 +8583,7 @@ bool actions::rogue_action_t<Base>::trigger_shadow_clone( const action_state_t* 
   auto clone_state = action->get_state();
   clone_state->target = state->target;
   action->cast_state( clone_state )->set_combo_points( trigger_cp, trigger_cp );
+  action->snapshot_cast( clone_state );
   action->snapshot_internal( clone_state, action->snapshot_flags, action->amount_type( clone_state ) );
   action->trigger_secondary_action( clone_state, delay );
 
