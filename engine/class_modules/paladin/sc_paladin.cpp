@@ -901,6 +901,17 @@ struct crusading_strike_t : public paladin_melee_attack_t
     triggers_higher_calling = true;
   }
 
+  double action_multiplier() const override
+  {
+    double am = paladin_melee_attack_t::action_multiplier();
+
+    // Holystrike takes 75% of the Mastery bonus, measured on build 71601
+    if ( p()->specialization() == PALADIN_RETRIBUTION )
+      am *= 1.0 + 0.75 * p()->cache.mastery_value();
+
+    return am;
+  }
+
   void execute() override
   {
     paladin_melee_attack_t::execute();
