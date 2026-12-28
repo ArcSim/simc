@@ -477,6 +477,9 @@ public:
   struct rppms_t {
   } rppm;
 
+  accumulated_rng_t* second_sunrise_rng = nullptr;
+  bool try_second_sunrise();
+
   // Talents
   struct talents_t
   {

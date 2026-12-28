@@ -1783,16 +1783,9 @@ void hammer_of_wrath_t::impact( action_state_t* s )
     p()->active.sun_sear->execute();
   }
 
-  if ( triggers_second_sunrise && echo != nullptr && s->chain_target == 0 && p()->cooldowns.second_sunrise_icd->up() )
-  {
-    if ( rng().roll( p()->talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) )
-    {
-      p()->cooldowns.second_sunrise_icd->start();
-      // TODO(mserrano): verify this delay
-      echo->target = s->target;
-      echo->start_action_execute_event( 200_ms );
-    }
-  }
+  // Hammer of Wrath uses up a try of Second Sunrise, but it is never cast again
+  p()->try_second_sunrise();
+
   if ( p()->sets->has_set_bonus( PALADIN_PROTECTION, MID2, B4 ) )
     ue->do_execute( s );
 }
@@ -4193,6 +4186,20 @@ void paladin_t::init_rng()
 {
   player_t::init_rng();
   init_rng_retribution();
+
+  // 20% on average (431474 #1 with 1258011 #20)
+  if ( talents.herald_of_the_sun.second_sunrise->ok() )
+    second_sunrise_rng = get_accumulated_rng( "second_sunrise", 0.0557 );
+}
+
+// Every try starts the 1 sec cooldown, successful or not
+bool paladin_t::try_second_sunrise()
+{
+  if ( !second_sunrise_rng || !cooldowns.second_sunrise_icd->up() )
+    return false;
+
+  cooldowns.second_sunrise_icd->start();
+  return second_sunrise_rng->trigger();
 }
 
 void paladin_t::init()
