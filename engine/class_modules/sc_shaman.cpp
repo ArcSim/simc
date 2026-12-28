@@ -10239,8 +10239,8 @@ struct voltaic_blaze_t : public shaman_spell_t
     {
       p()->action.fire_nova->execute_on_target( execute_state->target );
     }
-    auto tl = target_list();
-    for ( size_t i = 0; i < tl.size(); ++i )
+    auto rolls = std::min( target_list().size(), as<size_t>( 1 + p()->talent.voltaic_blaze->effectN( 4 ).base_value() ) );
+    for ( size_t i = 0; i < rolls; ++i )
     {
       if ( p()->talent.routine_communication.ok() && p()->rng_obj.routine_communication->trigger() )
       {
