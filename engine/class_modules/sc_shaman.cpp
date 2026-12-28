@@ -1586,6 +1586,9 @@ public:
     int ls_122 = -1;
   } options;
 
+  // Master of the Elements bonus of the last Voltaic Blaze, for the Flame Shocks it applies
+  double voltaic_blaze_moe = 0.0;
+
   // Cooldowns
   struct
   {
@@ -2696,10 +2699,12 @@ public:
         ab::data().affected_by( player->find_spell( 1326788 )->effectN( 2 ) );
 
 
-    affected_by_elemental_unity_fe_da = ab::data().affected_by( player->buff.fire_elemental->data().effectN( 4 ) );
+    // Lava Burst is listed with its damage id 285452, the action has the button's id
+    affected_by_elemental_unity_fe_da =
+        ab::data().affected_by( player->buff.fire_elemental->data().effectN( 4 ) ) || ab::data().id() == 51505;
     affected_by_elemental_unity_fe_ta = ab::data().affected_by( player->buff.fire_elemental->data().effectN( 5 ) );
-    affected_by_elemental_unity_se_da = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 3 ) );
-    affected_by_elemental_unity_se_ta = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_da = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_ta = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 5 ) );
     affected_by_flametongue_da = ab::data().affected_by( player->spell.improved_flametongue_weapon->effectN( 1 ) );
     affected_by_flametongue_ta = ab::data().affected_by( player->spell.improved_flametongue_weapon->effectN( 2 ) );
     affected_by_lightning_cap_da = ab::data().affected_by( player->talent.lightning_capacitor->effectN( 1 ) );
@@ -2967,25 +2972,25 @@ public:
   double action_ta_multiplier() const override
   {
     double m = ab::action_ta_multiplier();
-    if ( affected_by_elemental_unity_fe_ta && p()->talent.elemental_unity.ok() &&
+    if ( affected_by_elemental_unity_fe_ta && p()->talent.elemental_unity.ok() && p()->buff.fire_elemental->check() &&
          !p()->talent.primal_elementalist.ok() )
     {
       m *= 1.0 + p()->buff.fire_elemental->data().effectN( 4 ).percent();
     }
-    if ( affected_by_elemental_unity_fe_ta && p()->talent.elemental_unity.ok() &&
+    if ( affected_by_elemental_unity_fe_ta && p()->talent.elemental_unity.ok() && p()->buff.fire_elemental->check() &&
          p()->talent.primal_elementalist.ok() )
     {
       m *= 1.0 + p()->talent.elemental_unity->effectN( 2 ).percent();
     }
 
-    if ( affected_by_elemental_unity_se_ta && p()->talent.elemental_unity.ok() &&
+    if ( affected_by_elemental_unity_se_ta && p()->talent.elemental_unity.ok() && p()->buff.storm_elemental->check() &&
          !p()->talent.primal_elementalist.ok() )
     {
       m *= 1.0 + p()->buff.storm_elemental->data().effectN( 4 ).percent();
     }
 
-    if ( affected_by_elemental_unity_se_ta && p()->talent.elemental_unity.ok() &&
-        p()->talent.primal_elementalist.ok() )
+    if ( affected_by_elemental_unity_se_ta && p()->talent.elemental_unity.ok() && p()->buff.storm_elemental->check() &&
+         p()->talent.primal_elementalist.ok() )
     {
       m *= 1.0 + p()->talent.elemental_unity->effectN( 2 ).percent();
     }
@@ -3380,11 +3385,24 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
     lr_event = nullptr;
   }
 
+  // The cast that will use up Ancestral Swiftness, Lava Burst has the bonus in its state
+  bool uses_ancestral_swiftness() const
+  {
+    return affected_by_ans_cast_time && !background && id != 51505 && p()->buff.ancestral_swiftness->check() &&
+           !( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() );
+  }
+
   double action_multiplier() const override
   {
     double m = base_t::action_multiplier();
 
-    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() )
+    if ( uses_ancestral_swiftness() )
+    {
+      m *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
+    }
+
+    // Flame Shock takes it as a snapshot
+    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() && id != 188389 )
     {
       m *= 1.0 + p()->buff.master_of_the_elements->value();
     }
@@ -3405,7 +3423,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
       m *= 1.0 + p()->buff.mid2_ele_4pc_builder->data().effectN( 1 ).percent();
     }
 
-    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up())
+    // Lava Burst has it in its state
+    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up() && id != 51505 )
     {
       m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
     }
@@ -3483,7 +3502,7 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
             break;
       }
 
-      trigger_elemental_overload( s, 1.0 );
+      trigger_elemental_overload( s, 1.0, true );
     }
 
     base_t::schedule_travel( s );
@@ -3508,13 +3527,16 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
 
     // Add excessive amount to ensure overload proc with SK,
     // since chain spells divide chance by X
-    if ( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() )
+    if ( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() && id != 188196 )
     {
       chance += 10.0;
     }
 
     return chance;
   }
+
+  // Chain Lightning rolls Feedback Loop once per cast, not once per overload
+  mutable timespan_t feedback_loop_rolled = timespan_t::min();
 
   bool trigger_elemental_overload( const action_state_t* source_state, double override_chance = -1.0, bool proc_of_proc = false ) const
   {
@@ -3550,8 +3572,10 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
         source_state->target->name() );
     }
 
-    if (!proc_of_proc && p()->talent.feedback_loop_3.ok())
+    if ( !proc_of_proc && p()->talent.feedback_loop_3.ok() &&
+         !( id == 188443 && ( feedback_loop_rolled == sim->current_time() || p()->buff.ascendance->check() ) ) )
     {
+      feedback_loop_rolled = sim->current_time();
       trigger_elemental_overload( source_state, p()->talent.feedback_loop_3->effectN( 1 ).percent(), true );
     }
 
@@ -3810,9 +3834,9 @@ struct pet_action_t : public T_ACTION
     affected_by_elemental_unity_fe_ta =
         T_ACTION::data().affected_by( o()->buff.fire_elemental->data().effectN( 5 ) );
     affected_by_elemental_unity_se_da =
-        T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 3 ) );
-    affected_by_elemental_unity_se_ta =
         T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_ta =
+        T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 5 ) );
   }
 
   T_PET* p() const
@@ -3853,6 +3877,12 @@ struct pet_action_t : public T_ACTION
          o()->buff.storm_elemental->check() )
     {
       m *= 1.0 + o()->buff.storm_elemental->data().effectN( 4 ).percent();
+    }
+
+    if ( T_ACTION::data().affected_by( o()->talent.lightning_capacitor->effectN( 1 ) ) &&
+         o()->talent.lightning_capacitor.ok() && o()->buff.lightning_shield->check() )
+    {
+      m *= 1.0 + o()->talent.lightning_capacitor->effectN( 3 ).percent();
     }
 
     return m;
@@ -4230,7 +4260,7 @@ struct fire_elemental_t : public primal_elemental_t
     meteor_t( fire_elemental_t* player, util::string_view options )
       : super( player, "meteor", player->find_spell( 117588 ), options )
     {
-      aoe = -1;
+      aoe = 8;
     }
   };
 
@@ -4318,12 +4348,15 @@ struct storm_elemental_t : public primal_elemental_t
 
       // parent spell (stormfury_t) has the damage increase percentage
       damage_amp = player->o()->find_spell( 157375 )->effectN( 2 ).percent();
+      reduced_aoe_targets = player->o()->find_spell( 157375 )->effectN( 3 ).base_value();
     }
 
     double action_multiplier() const override
     {
       double m = pet_spell_t::action_multiplier();
       m *= std::pow( 1.0 + damage_amp, tick_number );
+      m *= 1.0 + o()->cache.mastery() * o()->mastery.elemental_overload->effectN( 3 ).sp_coeff() * 0.01;
+      m *= 1.0 + o()->buff.elemental_void->check() * o()->buff.elemental_void->data().effectN( 1 ).percent();
       return m;
     }
   };
@@ -4363,7 +4396,10 @@ struct storm_elemental_t : public primal_elemental_t
   {
     wind_gust_t( storm_elemental_t* player, util::string_view options )
       : super( player, "wind_gust", player->find_spell( 157331 ), options )
-    { }
+    {
+      trigger_gcd = 1600_ms;
+      gcd_type    = gcd_haste_type::NONE;
+    }
   };
 
   struct call_lightning_t : public pet_spell_t<storm_elemental_t>
@@ -7099,15 +7135,42 @@ struct void_meteor_t : public shaman_spell_t
     background = true;
     callbacks = false;
   }
+
+  double composite_da_multiplier( const action_state_t* s ) const override
+  {
+    double m = shaman_spell_t::composite_da_multiplier( s );
+
+    if ( s->chain_target == 0 )
+    {
+      m *= data().effectN( 1 ).sp_coeff() / spell_power_mod.direct;
+    }
+
+    return m;
+  }
 };
 
 // Lava Burst Spell =========================================================
 
 struct lava_burst_state_t : public shaman_action_state_t
 {
+  // Bonuses the cast uses up, the damage is worked out on impact
+  double cast_bonus;
+
   lava_burst_state_t( action_t* action_, player_t* target_ ) :
-    shaman_action_state_t( action_, target_ )
+    shaman_action_state_t( action_, target_ ), cast_bonus( 1.0 )
   { }
+
+  void initialize() override
+  {
+    shaman_action_state_t::initialize();
+    cast_bonus = 1.0;
+  }
+
+  void copy_state( const action_state_t* s ) override
+  {
+    shaman_action_state_t::copy_state( s );
+    cast_bonus = debug_cast<const lava_burst_state_t*>( s )->cast_bonus;
+  }
 };
 
 // As of 8.1 Lava Burst checks its state on impact. Lava Burst -> Flame Shock now forces the critical strike
@@ -7507,10 +7570,30 @@ struct lava_burst_t : public shaman_spell_t
     return RESULT_NONE;
   }
 
+  void schedule_travel( action_state_t* s ) override
+  {
+    if ( is_variant( spell_variant::NORMAL ) )
+    {
+      double bonus = 1.0;
+      if ( affected_by_potm && p()->buff.power_of_the_maelstrom->check() )
+      {
+        bonus *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
+      }
+      if ( affected_by_ans_cast_time && p()->buff.ancestral_swiftness->check() )
+      {
+        bonus *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
+      }
+      cast_state( s )->cast_bonus = bonus;
+    }
+
+    shaman_spell_t::schedule_travel( s );
+  }
+
   void impact( action_state_t* s ) override
   {
     // Re-call functions here, before the impact call to do the damage calculations as we impact.
     snapshot_impact_state( s, amount_type( s ) );
+    s->da_multiplier *= cast_state( s )->cast_bonus;
 
     s->result        = shaman_spell_t::calculate_result( s );
     s->result_amount = shaman_spell_t::calculate_direct_amount( s );
@@ -7576,6 +7659,10 @@ struct lava_burst_t : public shaman_spell_t
     if ( void_surge_active )
     {
       p()->action.void_meteor->execute_on_target( execute_state->target );
+      if ( p()->sets->has_set_bonus( SHAMAN_ELEMENTAL, MID3, B4 ) )
+      {
+        p()->buff.elemental_void->trigger();
+      }
     }
 
     if ( is_variant( spell_variant::NORMAL ) && p()->talent.master_of_the_elements->ok() )
@@ -8745,6 +8832,25 @@ public:
     return m;
   }
 
+  double composite_persistent_multiplier( const action_state_t* s ) const override
+  {
+    double m = shaman_spell_t::composite_persistent_multiplier( s );
+
+    if ( p()->talent.master_of_the_elements.ok() )
+    {
+      if ( is_variant( spell_variant::VOLTAIC_BLAZE ) )
+      {
+        m *= 1.0 + p()->voltaic_blaze_moe;
+      }
+      else if ( is_variant( spell_variant::NORMAL ) )
+      {
+        m *= 1.0 + p()->buff.master_of_the_elements->value();
+      }
+    }
+
+    return m;
+  }
+
   double dot_duration_pct_multiplier( const action_state_t* s ) const override
   {
     auto mul = shaman_spell_t::dot_duration_pct_multiplier( s );
@@ -9001,6 +9107,14 @@ struct ascendance_t : public shaman_spell_t
         if ( p()->talent.routine_communication.ok() && p()->rng_obj.routine_communication->trigger() )
         {
          p()->summon_ancestor(); //not pretty but we need to trigger rolls for all hits before the hits happen
+        }
+      }
+
+      if ( !background )
+      {
+        for ( auto ancestor : p()->pet.ancestor )
+        {
+          debug_cast<pet::ancestor_t*>( ancestor )->trigger_cast( ancestor_cast::CHAIN_LIGHTNING, player->target );
         }
       }
       for ( size_t i = 0; i < std::min( tl.size(), as<size_t>( data().effectN( 7 ).base_value() ) ); ++i )
@@ -10457,6 +10571,9 @@ struct voltaic_blaze_t : public shaman_spell_t
     double composite_target_crit_chance( player_t* /* t */ ) const override
     { return 1.0; }
 
+    double action_multiplier() const override
+    { return shaman_spell_t::action_multiplier() * ( 1.0 + p()->voltaic_blaze_moe ); }
+
     void impact( action_state_t* state ) override
     {
       shaman_spell_t::impact( state );
@@ -10477,6 +10594,12 @@ struct voltaic_blaze_t : public shaman_spell_t
 
   void execute() override
   {
+    if ( p()->talent.master_of_the_elements.ok() )
+    {
+      p()->voltaic_blaze_moe = p()->buff.master_of_the_elements->value();
+      p()->buff.master_of_the_elements->decrement();
+    }
+
     shaman_spell_t::execute();
 
     p()->generate_maelstrom_weapon( execute_state, as<int>( data().effectN( 2 ).base_value() ) );
@@ -10486,8 +10609,8 @@ struct voltaic_blaze_t : public shaman_spell_t
     {
       p()->action.fire_nova->execute_on_target( execute_state->target );
     }
-    auto tl = target_list();
-    for ( size_t i = 0; i < tl.size(); ++i )
+    auto rolls = std::min( target_list().size(), as<size_t>( 1 + p()->talent.voltaic_blaze->effectN( 4 ).base_value() ) );
+    for ( size_t i = 0; i < rolls; ++i )
     {
       if ( p()->talent.routine_communication.ok() && p()->rng_obj.routine_communication->trigger() )
       {
