@@ -7354,6 +7354,10 @@ struct lava_burst_t : public shaman_spell_t
     if ( void_surge_active )
     {
       p()->action.void_meteor->execute_on_target( execute_state->target );
+      if ( p()->sets->has_set_bonus( SHAMAN_ELEMENTAL, MID3, B4 ) )
+      {
+        p()->buff.elemental_void->trigger();
+      }
     }
 
     if ( is_variant( spell_variant::NORMAL ) && p()->talent.master_of_the_elements->ok() )
