@@ -8529,7 +8529,8 @@ struct inner_demon_t : public demon_hunter_spell_t
   {
     // 12/28/2026 Inner Demon does not benefit from chaotic disposition
     affected_by.chaotic_disposition = false;
-    aoe = -1;
+    aoe                 = -1;
+    reduced_aoe_targets = p->talent.havoc.inner_demon->effectN( 2 ).base_value();
   }
 };
 
