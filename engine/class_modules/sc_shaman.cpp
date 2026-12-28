@@ -3407,7 +3407,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
       m *= 1.0 + p()->buff.mid2_ele_4pc_builder->data().effectN( 1 ).percent();
     }
 
-    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up())
+    // Lava Burst has it in its state
+    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up() && id != 51505 )
     {
       m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
     }
@@ -7134,9 +7135,24 @@ struct void_meteor_t : public shaman_spell_t
 
 struct lava_burst_state_t : public shaman_action_state_t
 {
+  // Bonuses the cast uses up, the damage is worked out on impact
+  double cast_bonus;
+
   lava_burst_state_t( action_t* action_, player_t* target_ ) :
-    shaman_action_state_t( action_, target_ )
+    shaman_action_state_t( action_, target_ ), cast_bonus( 1.0 )
   { }
+
+  void initialize() override
+  {
+    shaman_action_state_t::initialize();
+    cast_bonus = 1.0;
+  }
+
+  void copy_state( const action_state_t* s ) override
+  {
+    shaman_action_state_t::copy_state( s );
+    cast_bonus = debug_cast<const lava_burst_state_t*>( s )->cast_bonus;
+  }
 };
 
 // As of 8.1 Lava Burst checks its state on impact. Lava Burst -> Flame Shock now forces the critical strike
@@ -7536,10 +7552,26 @@ struct lava_burst_t : public shaman_spell_t
     return RESULT_NONE;
   }
 
+  void schedule_travel( action_state_t* s ) override
+  {
+    if ( is_variant( spell_variant::NORMAL ) )
+    {
+      double bonus = 1.0;
+      if ( affected_by_potm && p()->buff.power_of_the_maelstrom->check() )
+      {
+        bonus *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
+      }
+      cast_state( s )->cast_bonus = bonus;
+    }
+
+    shaman_spell_t::schedule_travel( s );
+  }
+
   void impact( action_state_t* s ) override
   {
     // Re-call functions here, before the impact call to do the damage calculations as we impact.
     snapshot_impact_state( s, amount_type( s ) );
+    s->da_multiplier *= cast_state( s )->cast_bonus;
 
     s->result        = shaman_spell_t::calculate_result( s );
     s->result_amount = shaman_spell_t::calculate_direct_amount( s );
