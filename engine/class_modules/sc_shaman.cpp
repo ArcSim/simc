@@ -3271,9 +3271,21 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
     lr_event = nullptr;
   }
 
+  // The cast that will use up Ancestral Swiftness, Lava Burst has the bonus in its state
+  bool uses_ancestral_swiftness() const
+  {
+    return affected_by_ans_cast_time && !background && id != 51505 && p()->buff.ancestral_swiftness->check() &&
+           !( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() );
+  }
+
   double action_multiplier() const override
   {
     double m = base_t::action_multiplier();
+
+    if ( uses_ancestral_swiftness() )
+    {
+      m *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
+    }
 
     // Flame Shock takes it as a snapshot
     if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() && id != 188389 )
@@ -7325,6 +7337,10 @@ struct lava_burst_t : public shaman_spell_t
       if ( affected_by_potm && p()->buff.power_of_the_maelstrom->check() )
       {
         bonus *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
+      }
+      if ( affected_by_ans_cast_time && p()->buff.ancestral_swiftness->check() )
+      {
+        bonus *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
       }
       cast_state( s )->cast_bonus = bonus;
     }
