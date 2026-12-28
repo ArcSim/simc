@@ -1944,10 +1944,8 @@ public:
       auto totm = td->debuffs.touch_of_the_magi;
       if ( totm->check() && triggers.touch_of_the_magi )
       {
-        // Touch of the Magi factors out debuffs with effect subtype 87 (Modify Damage Taken%), but only
-        // if they increase damage taken. It does not factor out debuffs with effect subtype 270
-        // (Modify Damage Taken% from Caster) or 271 (Modify Damage Taken% from Caster's Spells).
-        totm->current_value += s->result_total / std::max( cast_state( s )->totm_factor, 1.0 );
+        // Debuffs that raise the damage taken are in the stored damage and raise the explosion again
+        totm->current_value += s->result_total;
 
         // Arcane Echo doesn't use the normal callbacks system (both in simc and in game). To prevent
         // loops, we need to explicitly check that the triggering action wasn't Arcane Echo.
