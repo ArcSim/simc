@@ -6847,7 +6847,7 @@ void mage_t::init_rng()
 
   double sphere_chance = talents.spellfire_spheres->effectN( specialization() == MAGE_FIRE ? 2 : 1 ).percent();
   accumulated_rng.spellfire_spheres = get_accumulated_rng(
-    "spellfire_spheres", prd::find_constant( sphere_chance, options.sphere_blp_threshold ),
+    "spellfire_spheres", prd::find_constant( specialization() == MAGE_FIRE && sphere_chance > 0.2 ? 0.25 : sphere_chance, options.sphere_blp_threshold ),
     options.sphere_blp_threshold );
 
   double augury_chance = talents.augury_abounds->effectN( 1 ).percent();
