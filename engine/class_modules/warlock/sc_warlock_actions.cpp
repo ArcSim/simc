@@ -2535,13 +2535,6 @@ using namespace helpers;
       // NOTE: 2026-08-21 Malefic Grasp ticks are affected by Death's Embrace
       affected_by.deaths_embrace = p->talents.deaths_embrace.ok();
 
-      // NOTE: 2026-12-10 Xalan's Cruelty damage and critical strike chance bonuses are applied twice to Malefic Grasp (bug?)
-      if ( p->bugs && p->hero.xalans_cruelty.ok() )
-      {
-        base_td_multiplier *= 1.0 + p->hero.xalans_cruelty->effectN( 4 ).percent();
-        crit_chance_multiplier *= 1.0 + p->hero.xalans_cruelty->effectN( 1 ).percent();
-      }
-
       if ( p->talents.cunning_cruelty.ok() )
         volley = new shadowbolt_volley_t( p );
 
