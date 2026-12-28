@@ -382,7 +382,6 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     {
       background          = true;
       aoe                 = -1;
-      reduced_aoe_targets = 8;
     }
     double composite_da_multiplier(const action_state_t* s) const override
     {
