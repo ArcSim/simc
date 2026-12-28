@@ -901,6 +901,17 @@ struct crusading_strike_t : public paladin_melee_attack_t
     triggers_higher_calling = true;
   }
 
+  double action_multiplier() const override
+  {
+    double am = paladin_melee_attack_t::action_multiplier();
+
+    // Holystrike takes 75% of the Mastery bonus, measured on build 71601
+    if ( p()->specialization() == PALADIN_RETRIBUTION )
+      am *= 1.0 + 0.75 * p()->cache.mastery_value();
+
+    return am;
+  }
+
   void execute() override
   {
     paladin_melee_attack_t::execute();
@@ -1000,9 +1011,11 @@ struct melee_t : public paladin_melee_attack_t
         {
           // Check for BoW procs
           double aow_proc_chance = p()->talents.art_of_war->effectN( 1 ).percent();
-          if ( execute_state->result == RESULT_CRIT )
+          // With Crusading Strikes its own crit counts, the auto attack behind it has none
+          const action_state_t* strike = crusading_strike && crusading_strike->execute_state ? crusading_strike->execute_state : execute_state;
+          if ( strike->result == RESULT_CRIT )
           {
-            aow_proc_chance *= 1.0 + p()->talents.art_of_war->effectN( 2 ).percent();
+            aow_proc_chance += p()->talents.art_of_war->effectN( 2 ).percent();
           }
           if ( rng().roll( aow_proc_chance ) )
           {
@@ -1609,13 +1622,8 @@ struct divine_exaction_judgment_t : public judgment_ret_t
   {
     background = true;
     aoe        = 1;  // DE's Hammer of Wrath's don't cleave further
-    // 22.02.26 Fluttershy - We are thinking Divine Toll Judgment/HoW are 150% increased effectiveness from base damage, instead of 50% increased effectiveness from buffed damage (which should be 300%, instead of 250%)
-    if (!p->bugs)
-      base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
-    double de_mult = p->talents.templar.divine_exaction->effectN( 2 ).percent();
-    if ( p->bugs )
-      de_mult += 1.0;
-    base_multiplier *= de_mult;
+    base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
+    base_multiplier *= p->talents.templar.divine_exaction->effectN( 2 ).percent();
     cooldown->duration = 0_ms;
   }
 };
@@ -1639,6 +1647,8 @@ struct divine_resonance_hammer_of_wrath_t :hammer_of_wrath_t
   divine_resonance_hammer_of_wrath_t(paladin_t* p)
     : hammer_of_wrath_t( p, "hammer_of_wrath_divine_resonance", p->spells.hammer_of_wrath_ret )
   {
+    parse_effect_data( data().effectN( 1 ) );
+    triggers_highlords_judgment = true;
     background = true;
     base_multiplier *= p->buffs.divine_resonance->data().effectN( 2 ).percent();
     triggers_second_sunrise = false;
@@ -1654,13 +1664,8 @@ struct divine_exaction_hammer_of_wrath_t :public hammer_of_wrath_t
   {
     background = true;
     aoe        = 1; // DE's Hammer of Wrath's don't cleave further
-    // 22.02.26 Fluttershy - We are thinking Divine Toll Judgment/HoW are 150% increased effectiveness from base damage, instead of 50% increased effectiveness from buffed damage (which should be 300%, instead of 250%)
-    if ( !p->bugs )
-      base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
-    double de_mult = p->talents.templar.divine_exaction->effectN( 2 ).percent();
-    if ( p->bugs )
-      de_mult += 1.0;
-    base_multiplier *= de_mult;
+    base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
+    base_multiplier *= p->talents.templar.divine_exaction->effectN( 2 ).percent();
     triggers_second_sunrise   = false;
     triggers_divine_resonance = false;
     cooldown->duration = 0_ms;
@@ -1797,7 +1802,7 @@ double hammer_of_wrath_t::composite_target_multiplier( player_t* target ) const
   double ctm = judgment_base_t::composite_target_multiplier( target );
 
   // Damage is fully effective at 20% HP, according to Vael
-  double min = 20.0;
+  double min = p()->specialization() == PALADIN_RETRIBUTION ? 0.0 : 20.0;  // Retribution needs an enemy at 0% for all of it
   ctm *= 1.0 + p()->talents.vengeful_wrath->effectN( 1 ).percent() *
                    ( 1.0 - ( std::max( target->health_percentage() - min, 0.0 ) / ( 100.0 - min ) ) );
   return ctm;
@@ -2093,6 +2098,8 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       background = true;
 
       is_hammer_of_light_cleave         = true;
+      if ( p->specialization() == PALADIN_RETRIBUTION )
+        base_multiplier *= 1.22;  // measured on build 71601, not in the spell data
       aoe                        = as<int>( p->spells.templar.hammer_of_light_driver->effectN( 2 ).base_value() );
       doesnt_consume_dp          = true;   // The driver consumes DP
       affected_by.divine_purpose = false;  // We handle this manually
@@ -2151,6 +2158,8 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
   {
     parse_options( options_str );
     is_hammer_of_light_main = true;
+    if ( p->specialization() == PALADIN_RETRIBUTION )
+      base_multiplier *= 1.22;  // measured on build 71601, not in the spell data
     is_hammer_of_light_cleave        = true;
     cleave_hammer             = new hammer_of_light_cleave_t( p, options_str );
     background                = !p->templar();
@@ -2364,6 +2373,8 @@ struct divine_hammer_tick_t : public paladin_melee_attack_t
     paladin_td_t* td = this->td( target );
     if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
     {
+      // Counts twice, like for Consecration
+      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
       ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
@@ -3001,8 +3012,19 @@ struct dawnlight_aoe_t : public paladin_spell_t
     may_dodge = may_parry = may_miss = false;
     background                       = true;
     aoe                              = -1;
-    reduced_aoe_targets              = p->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 1 ).base_value();
     target_filter_callback           = secondary_targets_only();
+  }
+
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = paladin_spell_t::composite_aoe_multiplier( s );
+
+    // Reduced beyond 5 enemies, and the one with the Dawnlight counts
+    double limit = p()->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 2 ).base_value();
+    if ( s->n_targets + 1 > limit )
+      m *= std::sqrt( limit / ( s->n_targets + 1 ) );
+
+    return m;
   }
 };
 
@@ -3014,7 +3036,8 @@ struct dawnlight_t : public paladin_spell_t
     {
       background          = true;
       aoe                 = -1;
-      reduced_aoe_targets = p->talents.herald_of_the_sun.suns_avatar->effectN( 6 ).base_value();
+      reduced_aoe_targets = p->talents.herald_of_the_sun.suns_avatar->effectN( p->specialization() == PALADIN_RETRIBUTION ? 9 : 6 ).base_value();
+      full_amount_targets = 1;
     }
   };
   dawnlight_aoe_t* aoe_action;
@@ -4197,8 +4220,8 @@ void paladin_t::init_spells()
   if ( auto apex2 = find_talent_spell( talent_tree::SPECIALIZATION, 1261111 ); apex2.ok())
   {
     register_passive_effect_override( find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" )->effectN( 12 ),
-                                      apex2->effectN( 1 ).base_value() );
-    register_passive_effect_override( find_spell( 454351 )->effectN( 12 ), apex2->effectN( 1 ).base_value() );
+                                      16.5 );  // the talent says 20, measured on build 71601
+    register_passive_effect_override( find_spell( 454351 )->effectN( 12 ), 16.5 );
   }
 
   player_t::init_spells();
