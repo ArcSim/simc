@@ -1964,6 +1964,9 @@ public:
                                                     ab::data().id() != p()->spec.secret_technique->id() &&
                                                     ab::data().id() != p()->talent.outlaw.killing_spree->id() &&
                                                     ab::data().id() != p()->spell.coup_de_grace->id() &&
+                                                    ab::data().id() != p()->spell.coup_de_grace_damage_bonus_1->id() &&
+                                                    ab::data().id() != p()->spell.coup_de_grace_damage_bonus_2->id() &&
+                                                    static_cast<action_t*>( this ) != p()->active.shadow_clone_attack.coup_de_grace &&
                                                     ( secondary_trigger_type != secondary_trigger::COUP_DE_GRACE ||
                                                       ab::data().id() == p()->spell.coup_de_grace_damage_3->id() ) ),
                            cold_blood_consumed_proc, 1_ms );
