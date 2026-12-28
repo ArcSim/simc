@@ -3352,6 +3352,15 @@ struct bladestorm_t : public warrior_attack_t
     }
   }
 
+  void init() override
+  {
+    warrior_attack_t::init();
+
+    // Not channeled here, but Haste counts at the start only
+    if ( p()->specialization() == WARRIOR_ARMS )
+      update_flags &= ~STATE_HASTE;
+  }
+
   void execute() override
   {
     warrior_attack_t::execute();
