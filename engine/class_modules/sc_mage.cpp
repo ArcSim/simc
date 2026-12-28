@@ -1107,6 +1107,7 @@ struct arcane_phoenix_spell_t : public mage_pet_spell_t
 {
   bool is_mage_spell; // TODO: Check if these spells also scale with target multipliers.
   bool exceptional;
+  bool gives_mana_cascade = true; // Only the cast itself does, not its copies or impacts
 
   arcane_phoenix_spell_t( std::string_view n, mage_pet_t* p, const spell_data_t* s, bool exceptional_ = false ) :
     mage_pet_spell_t( n, p, s ),
@@ -1123,7 +1124,7 @@ struct arcane_phoenix_spell_t : public mage_pet_spell_t
     mage_pet_spell_t::execute();
 
     const auto& aoi = o()->talents.ashes_of_inspiration;
-    if ( aoi.ok() )
+    if ( aoi.ok() && gives_mana_cascade )
     {
       int stacks = as<int>( aoi->effectN( 1 ).base_value() );
       if ( exceptional )
@@ -1340,6 +1341,7 @@ struct meteorite_impact_t final : public arcane_phoenix_spell_t
     aoe = -1;
     reduced_aoe_targets = 8; // TODO: Verify this
     is_mage_spell = true;
+    gives_mana_cascade = false;
   }
 };
 
@@ -1359,7 +1361,9 @@ struct meteorite_t final : public arcane_phoenix_spell_t
 
   void execute() override
   {
+    gives_mana_cascade = true;
     arcane_phoenix_spell_t::execute();
+    gives_mana_cascade = false;
 
     if ( exceptional )
       // TODO: Test the delay more rigorously
