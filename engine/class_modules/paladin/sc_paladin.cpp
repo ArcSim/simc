@@ -4213,8 +4213,8 @@ void paladin_t::init_spells()
   if ( auto apex2 = find_talent_spell( talent_tree::SPECIALIZATION, 1261111 ); apex2.ok())
   {
     register_passive_effect_override( find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" )->effectN( 12 ),
-                                      apex2->effectN( 1 ).base_value() );
-    register_passive_effect_override( find_spell( 454351 )->effectN( 12 ), apex2->effectN( 1 ).base_value() );
+                                      16.5 );  // the talent says 20, measured on build 71601
+    register_passive_effect_override( find_spell( 454351 )->effectN( 12 ), 16.5 );
   }
 
   player_t::init_spells();
