@@ -4197,6 +4197,9 @@ void paladin_t::init_rng()
   player_t::init_rng();
   init_rng_retribution();
 
+  if ( specialization() == PALADIN_RETRIBUTION && talents.divine_purpose->ok() )
+    divine_purpose_rng = get_accumulated_rng( "divine_purpose", prd::find_constant( talents.divine_purpose->effectN( 1 ).percent() ) );
+
   // 20% on average (431474 #1 with 1258011 #20)
   if ( talents.herald_of_the_sun.second_sunrise->ok() )
     second_sunrise_rng = get_accumulated_rng( "second_sunrise", 0.0557 );
