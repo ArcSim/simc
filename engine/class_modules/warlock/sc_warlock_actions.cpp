@@ -2904,11 +2904,6 @@ using namespace helpers;
           {
             td( p()->haunt_target )->debuffs.haunt->expire();
           }
-          else if ( p()->bugs && p()->talents.shatter_soul.ok() )
-          {
-            // NOTE: 2026-12-09 Haunt resets its cooldown on refreshes with Shatter Soul (bug?)
-            make_event( *sim, 0_ms, [ this ] { p()->cooldowns.haunt->reset( true ); } );
-          }
         }
 
         td( s->target )->debuffs.haunt->trigger();
