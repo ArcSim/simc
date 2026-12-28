@@ -3012,8 +3012,19 @@ struct dawnlight_aoe_t : public paladin_spell_t
     may_dodge = may_parry = may_miss = false;
     background                       = true;
     aoe                              = -1;
-    reduced_aoe_targets              = p->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 1 ).base_value();
     target_filter_callback           = secondary_targets_only();
+  }
+
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = paladin_spell_t::composite_aoe_multiplier( s );
+
+    // Reduced beyond 5 enemies, and the one with the Dawnlight counts
+    double limit = p()->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 2 ).base_value();
+    if ( s->n_targets + 1 > limit )
+      m *= std::sqrt( limit / ( s->n_targets + 1 ) );
+
+    return m;
   }
 };
 
