@@ -6683,6 +6683,12 @@ struct chain_lightning_t : public chained_base_t
       m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
     }
 
+    // Only the strikes you press are reduced, Stormflurry's repeats are not
+    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) && sv == strike_variant::NORMAL )
+    {
+      m *= p()->talent.ride_the_lightning->effectN( 2 ).percent();
+    }
+
     return m;
   }
 
