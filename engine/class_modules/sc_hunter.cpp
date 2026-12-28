@@ -3564,12 +3564,19 @@ void hunter_main_pet_base_t::init_special_effects()
       {
       }
 
+      // The pet Nature's Ally summons stays 15 sec and feeds the bleed for the first 5
+      static bool late_ally( player_t* p )
+      {
+        auto ally = dynamic_cast<natures_ally_pet_t*>( p );
+        return ally && ally->expiration && ally->expiration->remains() < 10_s;
+      }
+
       void execute( const spell_data_t*, player_t* t, action_state_t* s ) override
       {
         if ( t && t->is_sleeping() )
           return;
 
-        if ( s )
+        if ( s && !late_ally( listener ) )
         {
           double amount = s->result_amount * bleed_amount;
           if ( amount > 0 )
