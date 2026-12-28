@@ -4608,6 +4608,9 @@ struct void_beam_t : public demon_hunter_spell_t
     tick_on_application  = false;
 
     tick_action = p->get_background_action<void_beam_tick_t>( "void_beam_tick", data().effectN( 1 ).trigger() );
+
+    // The set bonus holds the number of hits, the aura's duration is longer than the beam
+    dot_duration = base_tick_time * p->sets->set( DEMON_HUNTER_HAVOC, MID3, B4 )->effectN( 1 ).base_value();
   }
 
   // Behaves as a channeled spell, although we can't set channeled = true since it is background
@@ -5070,6 +5073,9 @@ struct metamorphosis_t : public mass_acceleration_trigger_t<demon_hunter_spell_t
     {
       background = dual = true;
       aoe               = -1;
+
+      // 12/28/2026 The landing of Metamorphosis does not benefit from chaotic disposition
+      affected_by.chaotic_disposition = false;
     }
   };
 
@@ -5901,6 +5907,10 @@ struct demonsurge_t : public surge_base_t
 {
   demonsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.demonsurge_damage )
   {
+    // 12/28/2026 Reduced beyond 5 targets, the spell data says 8
+    reduced_aoe_targets = 5;
+    // 12/28/2026 Demonsurge does not benefit from chaotic disposition
+    affected_by.chaotic_disposition = false;
   }
 
   void execute() override
@@ -7426,8 +7436,13 @@ struct blade_dance_base_t
       m *= 1.0 + dh()->talent.havoc.first_blood->effectN( 1 ).percent();
 
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
+      // 12/28/2026 Blade Dance gets it once more, Death Sweep does not.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
+      {
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+        if ( data().id() == 391378 )
+          m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+      }
 
       return m;
     }
@@ -7479,9 +7494,23 @@ struct blade_dance_base_t
     {
       double m = demon_hunter_attack_t::composite_da_multiplier( s );
 
+      // First Blood's primary target counts towards the reduced damage
+      if ( dh()->talent.havoc.first_blood->ok() && s->n_targets + 1 > reduced_aoe_targets )
+      {
+        const double cap = dh()->sim->max_aoe_enemies;
+        m *= std::sqrt( reduced_aoe_targets / std::min( cap, s->n_targets + 1.0 ) );
+        if ( s->n_targets > reduced_aoe_targets )
+          m /= std::sqrt( reduced_aoe_targets / std::min( cap, as<double>( s->n_targets ) ) );
+      }
+
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
+      // 12/28/2026 Blade Dance gets it once more, Death Sweep does not.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
+      {
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+        if ( data().id() == 200685 )
+          m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+      }
 
       return m;
     }
@@ -8498,7 +8527,10 @@ struct inner_demon_t : public demon_hunter_spell_t
   inner_demon_t( util::string_view name, demon_hunter_t* p )
     : demon_hunter_spell_t( name, p, p->spec.inner_demon_damage )
   {
-    aoe = -1;
+    // 12/28/2026 Inner Demon does not benefit from chaotic disposition
+    affected_by.chaotic_disposition = false;
+    aoe                 = -1;
+    reduced_aoe_targets = p->talent.havoc.inner_demon->effectN( 2 ).base_value();
   }
 };
 
