@@ -2383,6 +2383,8 @@ struct divine_hammer_tick_t : public paladin_melee_attack_t
     paladin_td_t* td = this->td( target );
     if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
     {
+      // Counts twice, like for Consecration
+      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
       ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
