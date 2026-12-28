@@ -2671,6 +2671,8 @@ struct arcane_orb_t final : public arcane_mage_spell_t
       return;
     }
 
+    triggers.clearcasting = true;
+
     if ( p->talents.orb_mastery.ok() )
     {
       orb_mastery = get_action<arcane_orb_t>( "orb_mastery_arcane_orb", p, "", ao_type::ORB_MASTERY );
