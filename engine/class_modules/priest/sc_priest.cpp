@@ -1426,18 +1426,19 @@ public:
     if ( priest().talents.shared.inescapable_torment.enabled() )
     {
       auto mod = 1.0;
+      if ( cast_state( s )->chain_number > 0 )
+      {
+        mod *= priest().talents.shared.deaths_torment->effectN( 2 ).percent();
+      }
+
       if ( priest().specialization() == PRIEST_SHADOW )
       {
-        if ( cast_state( s )->chain_number > 0 )
-        {
-          mod *= priest().talents.shared.deaths_torment->effectN( 2 ).percent();
-        }
-        priest().trigger_inescapable_torment( s->target, cast_state( s )->chain_number > 0, mod );
+        priest().trigger_inescapable_torment( s->target, mod, mod );
       }
       else
       {
-        // Discipline does not get any negative malus from Death's Torment.
-        priest().trigger_inescapable_torment( s->target, false, 1.0 );
+        // Discipline does not get any negative dmg malus from Death's Torment.
+        priest().trigger_inescapable_torment( s->target, mod, 1.0 );
       }
     }
 
@@ -1501,7 +1502,7 @@ public:
 
           child_death->snapshot_state( state, child_death->amount_type( state ) );
 
-          child_death->schedule_execute( state );
+          make_event( sim, 250_ms, [ child_death, state ] { child_death->schedule_execute( state ); } );          
         }
       }
 
@@ -2301,6 +2302,7 @@ struct atonement_t final : public priest_heal_t
       max_hp_targets( 0 ),
       missing_hp_targets( 0 )
   {
+    base_crit = 1.0;
     aoe       = -1;
     may_dodge = may_parry = may_block = harmful = false;
     background                                  = true;
@@ -2315,7 +2317,7 @@ struct atonement_t final : public priest_heal_t
   {
     priest_heal_t::init();
     snapshot_flags |= STATE_TGT_MUL_DA | STATE_MUL_SPELL_DA | STATE_MUL_PLAYER_DAM;
-    snapshot_flags &= ~( STATE_CRIT | STATE_VERSATILITY );
+    snapshot_flags &= ~( STATE_VERSATILITY );
   }
 
   int num_targets() const override
@@ -3525,6 +3527,10 @@ void priest_t::init_spells()
   // Oracle Hero Talents (Holy/Discipline)
   talents.oracle.guiding_light         = HT( "Guiding Light" );
   talents.oracle.preventive_measures   = HT( "Preventive Measures" );
+  if ( specialization() == PRIEST_DISCIPLINE )
+    register_passive_effect_mask( talents.oracle.preventive_measures, effect_mask_t( true ).disable( 1, 4, 5 ) );
+  if ( specialization() == PRIEST_HOLY )
+    register_passive_effect_mask( talents.oracle.preventive_measures, effect_mask_t( false ).enable( 1, 4, 5 ) );
   talents.oracle.preemptive_care       = HT( "Preemptive Care" );
   talents.oracle.waste_no_time         = HT( "Waste No Time" );
   talents.oracle.words_of_the_wise     = HT( "Words of the Wise" );
@@ -4346,15 +4352,10 @@ void priest_t::trigger_atonement( action_state_t* s, double mul )
 
   auto r = s->result_raw;
 
-  r *= mul;
+  sim->print_debug( " {} triggers atonement from {}. Original damage: {}, raw damage: {}, atonement mul: {}, fed_base: {}", *this, *s->action, s->result_amount, r, mul, mul * r );
 
-  auto* state = background_actions.atonement->get_state();
-  background_actions.atonement->snapshot_state( state, background_actions.atonement->amount_type( state ) );
-  state->target      = this;
-  state->crit_chance = s->result == RESULT_CRIT ? 1.0 : 0.0;
-
-  background_actions.atonement->base_dd_min = background_actions.atonement->base_dd_max = r;
-  background_actions.atonement->schedule_execute( state );
+  background_actions.atonement->may_crit = s->result == RESULT_CRIT;
+  background_actions.atonement->execute_on_target( s->target, r * mul );
 }
 
 // Trigger Divine Aegis

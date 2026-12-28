@@ -228,6 +228,7 @@ struct searing_light_t : public periodic_base_t
     : residual_action_t( n, p, p.talents.discipline.searing_light_dot )
   {
     triggers_atonement = true;
+    tick_may_crit = may_crit = false;
   }
 };
 
@@ -356,11 +357,6 @@ protected:
     {
       priest_spell_t::execute();
 
-      if ( priest().talents.discipline.holy_ray.enabled() )
-      {
-        priest().buffs.holy_ray->trigger();
-      }
-
       if ( priest().talents.discipline.weal_and_woe.enabled() )
       {
         priest().buffs.weal_and_woe->trigger();
@@ -418,11 +414,6 @@ protected:
     void execute() override
     {
       priest_heal_t::execute();
-
-      if ( priest().talents.discipline.holy_ray.enabled() )
-      {
-        priest().buffs.holy_ray->trigger();
-      }
 
       if ( priest().talents.discipline.weal_and_woe.enabled() )
       {
@@ -532,7 +523,8 @@ public:
 
     if ( d->get_tick_factor() >= 1.0 )
     {
-      if ( p().talents.oracle.twinsight.enabled() && d->current_tick <= 3 )
+      // There is a tick zero, so < 3 is 3 bolts.
+      if ( p().talents.oracle.twinsight.enabled() && d->current_tick < 3 )
       {
         heal->set_target( rng().range( heal->target_list() ) );
 
@@ -542,9 +534,19 @@ public:
         heal->snapshot_state( state, heal->amount_type( state ) );
 
         heal->schedule_execute( state );
+
+        if ( priest().talents.discipline.holy_ray.enabled() )
+        {
+          priest().buffs.holy_ray->trigger();
+        }
       }
 
       priest().expand_entropic_rift();
+            
+      if ( priest().talents.discipline.holy_ray.enabled() )
+      {
+        priest().buffs.holy_ray->trigger();
+      }
 
       damage->set_target( d->state->target );
 
@@ -722,6 +724,11 @@ protected:
       priest_spell_t::impact( s );
       priest_td_t& td = get_td( s->target );
       td.dots.shadow_word_pain->adjust_duration( dot_extension );
+      if ( p().talents.discipline.searing_light->ok() )
+      {
+        residual_action::trigger( p().background_actions.searing_light_dot, s->target,
+                                  s->result_amount * p().talents.discipline.searing_light->effectN( 1 ).percent() );
+      }
     }
   };
 

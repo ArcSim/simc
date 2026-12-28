@@ -5126,7 +5126,7 @@ void experimental_azerite_infuser( special_effect_t& effect )
     {
     }
 
-    void execute( const spell_data_t*, player_t* t, action_state_t* ) override
+    void execute( const spell_data_t*, player_t*, action_state_t* ) override
     {
       stat_e chosen_stat = rng().range( available_ratings );
 
@@ -5170,7 +5170,7 @@ void experimental_azerite_infuser( special_effect_t& effect )
 // 1328270 Pet Aura
 void scyphozoan_proliferator( special_effect_t& effect )
 {
-  auto buff = create_buff<stat_buff_t>( effect.player, effect.player->find_spell( 1328290 ) )
+  create_buff<stat_buff_t>( effect.player, effect.player->find_spell( 1328290 ) )
                   ->add_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 2 ).average( effect ) )
                   ->set_refresh_behavior( buff_refresh_behavior::DISABLED );
 
@@ -5546,7 +5546,7 @@ void worldsong_emitter( special_effect_t& effect )
     {
     }
 
-    void execute( const spell_data_t*, player_t* t, action_state_t* ) override
+    void execute( const spell_data_t*, player_t*, action_state_t* ) override
     {
       timespan_t rng_duration = rng().gauss_ab( base_duration * listener->midnight_opts.worldsong_emitter_uptime,
                                                 base_duration * 0.15, 100_ms, base_duration );
@@ -5731,7 +5731,6 @@ void mending_soulsplinter( special_effect_t& effect )
 
   struct mending_soulsplinter_cb_t : public dbc_proc_callback_t
   {
-    ;
     action_t* heal;
 
     mending_soulsplinter_cb_t( const special_effect_t& e, buff_t* b )
@@ -5943,7 +5942,7 @@ void prism_of_the_endless_cosmos( special_effect_t& effect )
     void tick( dot_t* d ) override
     {
       generic_proc_t::tick( d );
-      if ( !triggered && d->state->n_targets <= max_stat_targets )
+      if ( !triggered && d->state->n_targets <= as<unsigned int>( max_stat_targets ) )
       {
         triggered = true;
         // Buff seems to trigger ~3s after the first tick where the conditions were met
@@ -7544,7 +7543,7 @@ namespace fabled
 // 1328946 Driver
 void readiness( special_effect_t& effect )
 {
-  effect.player->register_init_finished_callback( [ &effect ]( player_t* p ) {
+  effect.player->register_init_finished_callback( [ &effect ]( player_t* ) {
     for ( auto action : effect.player->action_list )
     {
       if ( action->item && action->cooldown &&
@@ -7636,9 +7635,12 @@ void critical_overpower( special_effect_t& effect )
   auto dmg  = create_proc_action<generic_proc_t>( "critical_overpower",      effect, effect.player->find_spell( 1329517 ) );
   auto heal = create_proc_action<generic_heal_t>( "critical_overpower_heal", effect, effect.player->find_spell( 1329517 ) );
 
+  auto multiplier = effect.driver()->effectN( 1 ).percent();
+
   effect.player->callbacks.register_callback_execute_function(
-      effect.spell_id, [ dmg, heal ]( dbc_proc_callback_t* e, const spell_data_t*, player_t* t, action_state_t* s ) {
-        auto amount = s->result_amount * e->effect.driver()->effectN( 1 ).percent();
+      effect.spell_id,
+      [ dmg, heal, multiplier ]( dbc_proc_callback_t*, const spell_data_t*, player_t* t, action_state_t* s ) {
+        auto amount = s->result_amount * multiplier;
         if ( t->is_enemy() )
           dmg->execute_on_target( t, amount );
         else
@@ -7657,17 +7659,22 @@ void reaping( special_effect_t& effect )
 
   effect.proc_flags2_ = PF2_ALL_HIT;
 
+  double health_threshold = effect.driver()->effectN( 1 ).base_value();
+
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      []( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t*, proc_trigger_type_e ) {
-        return t->health_percentage() <= e->effect.driver()->effectN( 1 ).base_value();
+      [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t*,
+                            proc_trigger_type_e ) {
+        return t->health_percentage() <= health_threshold;
       } );
 
+  auto dmg_multiplier  = effect.driver()->effectN( 2 ).percent();
+  auto heal_multiplier = effect.driver()->effectN( 3 ).percent();
+  
   effect.player->callbacks.register_callback_execute_function(
-      effect.spell_id, [ dmg, heal ]( dbc_proc_callback_t* e, const spell_data_t*, player_t* t, action_state_t* s ) {
+      effect.spell_id, [ dmg, heal, dmg_multiplier, heal_multiplier ]( dbc_proc_callback_t* e, const spell_data_t*, player_t* t, action_state_t* s ) {
         auto is_dmg = t->is_enemy();
-        auto hit_fraction = e->effect.driver()->effectN( is_dmg ? 2 : 3 ).percent();
-        auto amount = s->result_amount * hit_fraction;
+        auto amount = s->result_amount * is_dmg ? dmg_multiplier : heal_multiplier;
 
         if ( is_dmg )
           dmg->execute_on_target( t, amount );

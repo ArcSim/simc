@@ -1027,7 +1027,7 @@ public:
                          bool affected_by_naaru = true );
   double generate_insanity( double num_amount, gain_t* g, action_t* action );
   double tick_damage_over_time( timespan_t duration, const dot_t* dot ) const;
-  void trigger_inescapable_torment( player_t* target, bool echo = false, double mod = 1.0 );
+  void trigger_inescapable_torment( player_t* target, double duration_mod = 1.0, double dmg_mod = 1.0 );
   void idol_of_yshaarj_check_and_expire();
   void trigger_idol_of_cthun( action_state_t* );
   void trigger_atonement( action_state_t*, double );
@@ -1082,25 +1082,6 @@ public:
     a->background = true;
     secondary_action_list.push_back( a );
     return a;
-  }
-
-  unsigned int specialization_aura_id()
-  {
-    switch ( specialization() )
-    {
-      case PRIEST_SHADOW:
-        return specs.shadow_priest->id();
-        break;
-      case PRIEST_DISCIPLINE:
-        return specs.discipline_priest->id();
-        break;
-      case PRIEST_HOLY:
-        return specs.holy_priest->id();
-        break;
-      default:
-        return specs.priest->id();
-        break;
-    }
   }
 
   std::string default_potion() const override;
