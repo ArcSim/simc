@@ -1140,6 +1140,7 @@ struct arcane_phoenix_spell_t : public mage_pet_spell_t
     if ( is_mage_spell )
     {
       m *= 1.0 + o()->buffs.arcane_surge->check_value();
+      m *= 1.0 + o()->buffs.combustion->check_value();
       m *= 1.0 + o()->buffs.spellfire_sphere->check_stack_value();
     }
 
@@ -1470,7 +1471,13 @@ struct combustion_t final : public buff_t
           for ( auto t : p->action.ignite->target_list() )
           {
             auto ignite = p->action.ignite->get_dot( t );
-            auto damage = ignite_bank( ignite ) * p->talents.burnout->effectN( 1 ).percent();
+            if ( !ignite->is_ticking() )
+              continue;
+
+            // Burnout uses the exact time left on Ignite, not the ticks it has left
+            auto state = debug_cast<residual_action::residual_periodic_state_t*>( ignite->state );
+            double damage = state->tick_amount * ( ignite->remains() / ignite->current_action->tick_time( state ) ) * p->talents.burnout->effectN( 1 ).percent();
+            damage *= ( 1.0 + p->spec.fire_mage->effectN( 1 ).percent() ) * ( 1.0 + p->buffs.spellfire_sphere->check_stack_value() );
             if ( damage > 0.0 )
               p->action.burnout->execute_on_target( t, damage );
           }
@@ -1570,6 +1577,7 @@ struct mage_spell_t : public spell_t
     // Misc
     bool clearcasting = false;
     bool fires_ire = true;
+    bool dualcasting_adept = false;
     bool illuminated_thoughts = false;
     bool overflowing_energy = false;
   } affected_by;
@@ -1613,6 +1621,7 @@ public:
     energize_type = action_energize::NONE;
     affected_by.savant = data().affected_by( p->spec.savant->effectN( 5 ) );
     // TODO: This could be a bit more robust; also the on-impact version
+    affected_by.dualcasting_adept = p->talents.dualcasting_adept.ok() && data().affected_by( p->talents.dualcasting_adept->effectN( 2 ) );
     affected_by.freeze_and_shatter_1 = data().affected_by( p->spec.freeze_and_shatter->effectN( 1 ) );
     affected_by.freeze_and_shatter_2 = data().affected_by( p->spec.freeze_and_shatter->effectN( 2 ) );
 
@@ -1800,6 +1809,7 @@ public:
     tick_may_crit = spell->flags( SX_TICK_MAY_CRIT );
     rolling_periodic = spell->flags( SX_ROLLING_PERIODIC );
 
+    affected_by.dualcasting_adept = p()->talents.dualcasting_adept.ok() && spell->affected_by( p()->talents.dualcasting_adept->effectN( 2 ) );
     affected_by.freeze_and_shatter_1 = spell->affected_by( p()->spec.freeze_and_shatter->effectN( 1 ) );
     affected_by.freeze_and_shatter_2 = spell->affected_by( p()->spec.freeze_and_shatter->effectN( 2 ) );
 
@@ -1976,7 +1986,10 @@ public:
       double spell_bonus  = composite_crit_damage_bonus_multiplier() * composite_target_crit_damage_bonus_multiplier( s->target );
       double global_bonus = composite_player_critical_multiplier( s );
       trigger_dmg /= 1.0 + s->result_crit_bonus;
-      trigger_dmg *= ( 1.0 + spell_bonus ) * global_bonus;
+      // Ignite leaves out the bonus of Dualcasting Adept
+      if ( affected_by.dualcasting_adept )
+        spell_bonus /= 1.0 + p()->talents.dualcasting_adept->effectN( 2 ).percent();
+      trigger_dmg *= 2.0 * spell_bonus * global_bonus;
       // TODO: This calculation is incomplete because it doesn't take into
       // account crit_bonus or the pvp rules. However, in normal situations
       // it's pretty close to what happens in game.
@@ -3903,6 +3916,17 @@ struct fireball_t final : public filler_spell_t<fire_mage_spell_t>
     }
   }
 
+  double composite_crit_chance() const override
+  {
+    double c = filler_spell_t::composite_crit_chance();
+
+    // Overflowing Energy's second effect lists Frostfire Bolt too
+    if ( frostfire )
+      c += p()->buffs.overflowing_energy->check() * p()->buffs.overflowing_energy->data().effectN( 2 ).percent();
+
+    return c;
+  }
+
   double composite_target_crit_chance( player_t* target ) const override
   {
     double c = filler_spell_t::composite_target_crit_chance( target );
@@ -4723,6 +4747,10 @@ struct fire_blast_t final : public fire_mage_spell_t
 
   void execute() override
   {
+    // The stack is there before this hit goes into Ignite, trigger() would wait for the aura delay
+    if ( p()->talents.feel_the_burn.ok() )
+      p()->buffs.feel_the_burn->execute();
+
     fire_mage_spell_t::execute();
 
     // Fire Blast is now Fire only, so a spec check is no longer necessary
@@ -4731,8 +4759,6 @@ struct fire_blast_t final : public fire_mage_spell_t
       trigger_meteorite( target, as<int>( p()->talents.glorious_incandescence->effectN( 1 ).base_value() ) );
       p()->buffs.glorious_incandescence->decrement();
     }
-
-    p()->buffs.feel_the_burn->trigger();
   }
 
   void impact( action_state_t* s ) override
@@ -4829,13 +4855,14 @@ struct meteor_impact_t final : public fire_mage_spell_t
 
   void impact( action_state_t* s ) override
   {
+    // The Void Empowerment stack of the eruption counts for this Meteor's own Ignite
+    if ( result_is_hit( s->result ) )
+      p()->trigger_void_corrosion( s->target );
+
     fire_mage_spell_t::impact( s );
 
     if ( result_is_hit( s->result ) && p()->action.shatter.meteor )
       p()->trigger_shatter( s->target, p()->action.shatter.meteor, freezing_consume, shatter_source );
-
-    if ( result_is_hit( s->result ) )
-      p()->trigger_void_corrosion( s->target );
   }
 };
 
@@ -4955,11 +4982,11 @@ struct meteorite_impact_t final : public mage_spell_t
 
   void impact( action_state_t* s ) override
   {
-    mage_spell_t::impact( s );
-
     // Bug: Meteorite also triggers Void Corrosion.
     if ( p()->bugs && result_is_hit( s->result ) )
       p()->trigger_void_corrosion( s->target );
+
+    mage_spell_t::impact( s );
   }
 };
 
@@ -6851,7 +6878,7 @@ void mage_t::init_rng()
 
   double sphere_chance = talents.spellfire_spheres->effectN( specialization() == MAGE_FIRE ? 2 : 1 ).percent();
   accumulated_rng.spellfire_spheres = get_accumulated_rng(
-    "spellfire_spheres", prd::find_constant( sphere_chance, options.sphere_blp_threshold ),
+    "spellfire_spheres", prd::find_constant( specialization() == MAGE_FIRE && sphere_chance > 0.2 ? 0.25 : sphere_chance, options.sphere_blp_threshold ),
     options.sphere_blp_threshold );
 
   double augury_chance = talents.augury_abounds->effectN( 1 ).percent();
