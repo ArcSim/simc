@@ -8836,7 +8836,11 @@ void actions::rogue_action_t<Base>::trigger_relentless_strikes( const action_sta
   if ( !p()->talent.subtlety.relentless_strikes->ok() || !affected_by.relentless_strikes )
     return;
 
-  double grant_energy = cast_state( state )->get_combo_points() *
+  double combo_points = cast_state( state )->get_combo_points();
+  if ( ab::data().id() == p()->spell.coup_de_grace->id() )
+    combo_points -= p()->talent.trickster.coup_de_grace->effectN( 3 ).base_value();
+
+  double grant_energy = combo_points *
     p()->spec.relentless_strikes_energize->effectN( 1 ).resource( RESOURCE_ENERGY );
 
   if ( grant_energy > 0 )
