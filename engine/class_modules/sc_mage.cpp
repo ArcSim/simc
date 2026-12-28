@@ -4724,6 +4724,10 @@ struct fire_blast_t final : public fire_mage_spell_t
 
   void execute() override
   {
+    // The stack is there before this hit goes into Ignite, trigger() would wait for the aura delay
+    if ( p()->talents.feel_the_burn.ok() )
+      p()->buffs.feel_the_burn->execute();
+
     fire_mage_spell_t::execute();
 
     // Fire Blast is now Fire only, so a spec check is no longer necessary
@@ -4732,8 +4736,6 @@ struct fire_blast_t final : public fire_mage_spell_t
       trigger_meteorite( target, as<int>( p()->talents.glorious_incandescence->effectN( 1 ).base_value() ) );
       p()->buffs.glorious_incandescence->decrement();
     }
-
-    p()->buffs.feel_the_burn->trigger();
   }
 
   void impact( action_state_t* s ) override
@@ -4830,13 +4832,14 @@ struct meteor_impact_t final : public fire_mage_spell_t
 
   void impact( action_state_t* s ) override
   {
+    // The Void Empowerment stack of the eruption counts for this Meteor's own Ignite
+    if ( result_is_hit( s->result ) )
+      p()->trigger_void_corrosion( s->target );
+
     fire_mage_spell_t::impact( s );
 
     if ( result_is_hit( s->result ) && p()->action.shatter.meteor )
       p()->trigger_shatter( s->target, p()->action.shatter.meteor, freezing_consume, shatter_source );
-
-    if ( result_is_hit( s->result ) )
-      p()->trigger_void_corrosion( s->target );
   }
 };
 
@@ -4956,11 +4959,11 @@ struct meteorite_impact_t final : public mage_spell_t
 
   void impact( action_state_t* s ) override
   {
-    mage_spell_t::impact( s );
-
     // Bug: Meteorite also triggers Void Corrosion.
     if ( p()->bugs && result_is_hit( s->result ) )
       p()->trigger_void_corrosion( s->target );
+
+    mage_spell_t::impact( s );
   }
 };
 
