@@ -7061,6 +7061,7 @@ struct coup_de_grace_t : public rogue_attack_t
     coup_de_grace_shadow_clone_t( util::string_view name, rogue_t* p, const spell_data_t* s ) :
       shadow_clone_t( name, p, s )
     {
+      base_multiplier *= 1.3; // Not in the spell data
       affected_by.lingering_shadow.direct = p->set_bonuses.mid2_subtlety_4pc->ok();
       affected_by.lingering_shadow.direct_percent = p->set_bonuses.mid2_subtlety_4pc->effectN( 1 ).percent();
     }
