@@ -4217,6 +4217,8 @@ struct storm_elemental_t : public primal_elemental_t
     {
       double m = pet_spell_t::action_multiplier();
       m *= std::pow( 1.0 + damage_amp, tick_number );
+      m *= 1.0 + o()->cache.mastery() * o()->mastery.elemental_overload->effectN( 3 ).sp_coeff() * 0.01;
+      m *= 1.0 + o()->buff.elemental_void->check() * o()->buff.elemental_void->data().effectN( 1 ).percent();
       return m;
     }
   };
