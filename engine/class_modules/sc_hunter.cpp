@@ -5091,7 +5091,8 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
   {
     hunter_ranged_attack_t::schedule_travel( s );
 
-    p() -> cooldowns.kill_command -> adjust( kill_command_reduction );
+    if ( s->chain_target == 0 )
+      p() -> cooldowns.kill_command -> adjust( kill_command_reduction );
   }
 
   void impact( action_state_t* s ) override
