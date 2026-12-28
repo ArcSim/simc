@@ -4373,7 +4373,10 @@ struct storm_elemental_t : public primal_elemental_t
   {
     wind_gust_t( storm_elemental_t* player, util::string_view options )
       : super( player, "wind_gust", player->find_spell( 157331 ), options )
-    { }
+    {
+      trigger_gcd = 1600_ms;
+      gcd_type    = gcd_haste_type::NONE;
+    }
   };
 
   struct call_lightning_t : public pet_spell_t<storm_elemental_t>
