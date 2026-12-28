@@ -547,6 +547,7 @@ public:
     cooldown_t* salvo;
     
     cooldown_t* dire_beast;
+    cooldown_t* dire_summons;
     cooldown_t* kill_command;
     cooldown_t* wild_thrash;
 
@@ -1100,6 +1101,7 @@ public:
     cooldowns.barbed_shot   = get_cooldown( "barbed_shot" );
     cooldowns.bestial_wrath = get_cooldown( "bestial_wrath" );
     cooldowns.dire_beast    = get_cooldown( "dire_beast" );
+    cooldowns.dire_summons  = get_cooldown( "dire_summons_icd" );
     cooldowns.wild_thrash   = get_cooldown( "wild_thrash" );
 
     cooldowns.wildfire_bomb       = get_cooldown( "wildfire_bomb" );
@@ -2800,11 +2802,7 @@ struct kill_command_bm_t: public hunter_pet_attack_t<hunter_main_pet_base_t>
     if ( o() -> talents.kill_cleave.ok() && s -> action -> result_is_hit( s -> result ) &&
       s -> action -> sim -> active_enemies > 1 && p() -> hunter_pet_t::buffs.beast_cleave -> up() )
     {
-      // Target multipliers do not replicate to secondary targets
-      const double target_da_multiplier = ( 1.0 / s->target_da_multiplier );
-      const double target_pet_multiplier = ( 1.0 / s->target_pet_multiplier );
-
-      const double amount = s->result_total * o()->talents.kill_cleave->effectN( 1 ).percent() * target_da_multiplier * target_pet_multiplier;
+      const double amount = s->result_total * o()->talents.kill_cleave->effectN( 1 ).percent();
       p()->actions.kill_cleave->execute_on_target( s->target, amount );
     }
   }
@@ -2974,6 +2972,20 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
     target_filter_callback = secondary_targets_only();
   }
 
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
+
+    // The enemy hit by the original attack counts towards the limit, too
+    if ( s->n_targets + 1 > reduced_aoe_targets )
+    {
+      const double cap = sim->max_aoe_enemies;
+      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
+    }
+
+    return m;
+  }
+
   void init() override
   {
     hunter_pet_attack_t::init();
@@ -2987,6 +2999,20 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
 
 struct kill_cleave_t: public hunter_pet_attack_t<hunter_pet_t>
 {
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
+
+    // The enemy hit by the original attack counts towards the limit, too
+    if ( s->n_targets + 1 > reduced_aoe_targets )
+    {
+      const double cap = sim->max_aoe_enemies;
+      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
+    }
+
+    return m;
+  }
+
   kill_cleave_t( hunter_pet_t* p ) : hunter_pet_attack_t( "kill_cleave", p, p->find_spell( 389448 ) )
   {
     background = true;
@@ -3062,7 +3088,7 @@ struct main_pet_base_melee_t : public hunter_pet_melee_t<hunter_main_pet_base_t>
 
     trigger_beast_cleave( s, p()->hunter_pet_t::buffs.beast_cleave->default_value );
 
-    if ( o()->buffs.wyverns_cry->check() )
+    if ( o()->buffs.wyverns_cry->check() && p()->name_str != "natures_ally_pet" )
       o()->buffs.wyverns_cry->increment( 1, buff_t::DEFAULT_VALUE(), o()->buffs.wyverns_cry->remains() );
   }
 };
@@ -3540,12 +3566,19 @@ void hunter_main_pet_base_t::init_special_effects()
       {
       }
 
+      // The pet Nature's Ally summons stays 15 sec and feeds the bleed for the first 5
+      static bool late_ally( player_t* p )
+      {
+        auto ally = dynamic_cast<natures_ally_pet_t*>( p );
+        return ally && ally->expiration && ally->expiration->remains() < 10_s;
+      }
+
       void execute( const spell_data_t*, player_t* t, action_state_t* s ) override
       {
         if ( t && t->is_sleeping() )
           return;
 
-        if ( s )
+        if ( s && !late_ally( listener ) )
         {
           double amount = s->result_amount * bleed_amount;
           if ( amount > 0 )
@@ -5046,7 +5079,11 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
     if ( p()->talents.barbed_scales.ok() )
       p()->cooldowns.barbed_shot->adjust( -p()->talents.barbed_scales->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
+    if ( p()->cooldowns.dire_summons->up() )
+    {
+      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
+      p()->cooldowns.dire_summons->start();
+    }
 
     p()->buffs.hogstrider->expire();
 
@@ -5075,7 +5112,8 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
   {
     hunter_ranged_attack_t::schedule_travel( s );
 
-    p() -> cooldowns.kill_command -> adjust( kill_command_reduction );
+    if ( s->chain_target == 0 )
+      p() -> cooldowns.kill_command -> adjust( kill_command_reduction );
   }
 
   void impact( action_state_t* s ) override
@@ -6851,6 +6889,11 @@ struct kill_command_t: public hunter_spell_t
       for ( auto pet : p()->pets.dark_hound.active_pets() )
         pet->actions.shadow_thrash->execute();
 
+    const bool summons_wyvern = p()->buffs.howl_of_the_pack_leader_wyvern->check();
+
+    // The Kill Command that starts the 30 sec does not shorten them
+    const bool howl_running = p()->buffs.howl_of_the_pack_leader_cooldown->check();
+
     p()->consume_howl_of_the_pack_leader( target );
 
     int tip_stacks = 1;
@@ -6871,9 +6914,13 @@ struct kill_command_t: public hunter_spell_t
 
     p()->cooldowns.wildfire_bomb->adjust( -p()->talents.wildfire_infusion->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
+    if ( howl_running && p()->cooldowns.dire_summons->up() )
+    {
+      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
+      p()->cooldowns.dire_summons->start();
+    }
     
-    if ( p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
+    if ( !summons_wyvern && p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
     {
       p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
       p()->state.fury_of_the_wyvern_extension += fury_of_the_wyvern.extension;
@@ -8234,6 +8281,8 @@ void hunter_t::init_spells()
   cooldowns.salvo->duration = talents.volley->duration();
 
   cooldowns.dire_beast->duration = talents.dire_beast->internal_cooldown();
+
+  cooldowns.dire_summons->duration = talents.dire_summons->internal_cooldown();
 
   cooldowns.strike_as_one->duration = talents.strike_as_one->internal_cooldown();
 
