@@ -6770,6 +6770,9 @@ struct goremaws_bite_t : public rogue_attack_t
       impact_action = p->get_background_action<goremaws_bite_dot_t>( "goremaws_bite_dot" );
     }
 
+    bool procs_cold_blood( const action_state_t* ) const override
+    { return true; }
+
     bool procs_poison() const override
     { return false; }
   };
