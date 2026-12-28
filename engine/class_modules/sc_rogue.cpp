@@ -1652,6 +1652,7 @@ public:
     bool dashing_scoundrel = false;
     bool deadly_pursuit = false;        // Cooldown Reduction
     bool delivered_doom = false;
+    bool danse_macabre = false;
     bool death_perception_find_weakness = false;
     bool death_perception_shadow_dance = false;
     bool death_perception_shadow_blades = false;
@@ -1727,6 +1728,11 @@ public:
     // Dynamically affected flags
     // Special things like CP, Energy, Crit, etc.
     affected_by.improved_ambush = ab::data().affected_by( p->talent.rogue.improved_ambush->effectN( 1 ) );
+
+    if ( p->talent.subtlety.danse_macabre->ok() )
+    {
+      affected_by.danse_macabre = ab::data().affected_by( p->find_spell( 393969 )->effectN( 1 ) );
+    }
 
     // Hero Talents
     if ( p->talent.deathstalker.momentum_of_despair->ok() )
@@ -2445,6 +2451,12 @@ public:
     if ( affected_by.dark_shadow_additional && p()->buffs.shadow_dance->check() )
     {
       m *= 1.0 + p()->spec.shadow_dance->effectN( 4 ).percent();
+    }
+
+    // Danse Macabre
+    if ( affected_by.danse_macabre && p()->buffs.shadow_dance->check() )
+    {
+      m *= 1.0 + p()->find_spell( 393969 )->effectN( 1 ).percent();
     }
 
     // Death Perception
