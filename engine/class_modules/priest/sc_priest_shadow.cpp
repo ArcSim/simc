@@ -1387,9 +1387,8 @@ struct voidform_t final : public priest_spell_t
   {
     parse_options( options_str );
 
-    void_volley                  = new void_volley_voidform_t( priest() );
-    may_miss                     = false;
-    idol_of_nzoth_execute_stacks = 10;
+    void_volley = new void_volley_voidform_t( priest() );
+    may_miss    = false;
 
     if ( priest().talents.shadow.improved_voidform.enabled() )
     {
@@ -1770,6 +1769,7 @@ struct tentacle_slam_dots_t final : public priest_spell_t
     background           = true;
     aoe                  = as<int>( s->effectN( 3 ).base_value() );
     child_vt->background = true;
+    child_vt->idol_of_nzoth_execute_stacks = 0;
   }
 
   std::vector<player_t*>& check_distance_targeting( std::vector<player_t*>& tl ) const override
