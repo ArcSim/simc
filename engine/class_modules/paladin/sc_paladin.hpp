@@ -1499,6 +1499,16 @@ public:
   {
   }
 
+  double composite_da_multiplier( const action_state_t* s ) const override
+  {
+    double da = ab::composite_da_multiplier( s );
+
+    if ( !ab::background && ( ab::id == 53385 || ab::id == 383328 ) && ab::p()->buffs.divine_purpose->check() )
+      da *= 1.0 + ab::p()->spells.divine_purpose_buff->effectN( 2 ).percent();
+
+    return da;
+  }
+
   double cost() const override
   {
     // paladin_t* p = paladin_action_t<Base>::template p();
