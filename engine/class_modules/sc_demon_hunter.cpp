@@ -82,7 +82,7 @@ public:
 
 constexpr unsigned MAX_SOUL_FRAGMENTS          = 6;
 constexpr unsigned HAVOC_MAX_SOUL_FRAGMENTS    = 5;
-constexpr unsigned DEVOURER_MAX_SOUL_FRAGMENTS = 10;
+constexpr unsigned DEVOURER_MAX_SOUL_FRAGMENTS = 11;
 constexpr double VENGEFUL_RETREAT_DISTANCE     = 20.0;
 constexpr double THE_HUNT_LEAP_SPEED = 25.0;  // yd/s, approximate The Hunt charge speed (no velocity in spell data)
 
@@ -2260,7 +2260,15 @@ public:
     ab::parse_effects( dh()->buff.demonsurge );
     ab::parse_effects( dh()->buff.voidsurge );
 
-    ab::parse_effects( dh()->talent.scarred.blind_focus, [ this ]( double v ) {
+    // Void Metamorphosis only modifies effects #3 and #4 of Blind Focus
+    auto blind_focus_mask = effect_mask_t( true );
+    if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
+    {
+      ab::parse_effects( dh()->talent.scarred.blind_focus, effect_mask_t( false ).enable( 1, 2 ), PARSE_PASSIVE );
+      blind_focus_mask.disable( 1, 2 );
+    }
+
+    ab::parse_effects( dh()->talent.scarred.blind_focus, blind_focus_mask, [ this ]( double v ) {
       if ( dh()->buff.metamorphosis->check() )
       {
         if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
@@ -5740,6 +5748,10 @@ struct the_hunt_dot_t : public demon_hunter_spell_t
     dual = true;
     aoe  = as<int>( p->spec.the_hunt->effectN( 2 ).trigger()->effectN( 1 ).base_value() );
 
+    // 12/28/2026 Deals 30% more than its spell data for Devourer
+    if ( p->specialization() == DEMON_HUNTER_DEVOURER )
+      base_td_multiplier *= 1.3;
+
     // 10/21/2026 The Hunt Dot won't repply or refresh any current Hunt Dot on the primary target of the Hunt but will
     // refresh/reapply the non-primary targets. This is replicated by only hitting secondary targets, and only the
     // primary target if The Hunt Dot is not already up
@@ -5766,6 +5778,10 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
     {
       dual          = true;
       impact_action = p->active.the_hunt_dot;
+
+      // 12/28/2026 Deals 30% more than its spell data for Devourer
+      if ( p->specialization() == DEMON_HUNTER_DEVOURER )
+        base_dd_multiplier *= 1.3;
 
       // 09/20/2026 The Hunt does not benefit from chaotic disposition
       affected_by.chaotic_disposition = false;
@@ -5924,6 +5940,8 @@ struct voidsurge_t : public surge_base_t
 {
   voidsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.voidsurge_damage )
   {
+    // 12/28/2026 Reduced beyond 5 targets, the spell data says 8
+    reduced_aoe_targets = 5;
   }
 
   void execute() override
@@ -6079,11 +6097,47 @@ struct devour_t : public consume_base_t
 
 struct consume_t : public consume_base_t
 {
-  struct star_remnant_t : demon_hunter_spell_t
+  struct star_remnant_t : public shattered_souls_trigger_t<otherworldly_focus_benefit_t<demon_hunter_spell_t>>
   {
-    star_remnant_t( util::string_view n, demon_hunter_t* p )
-      : demon_hunter_spell_t( n, p, p->set_bonuses.star_remnant_damage )
+    star_remnant_t( util::string_view n, demon_hunter_t* p ) : base_t( n, p, p->set_bonuses.star_remnant_damage )
     {
+      background          = true;
+      aoe                 = -1;
+      reduced_aoe_targets = p->spec.collapsing_star_spell->effectN( 1 ).base_value();
+      base_multiplier *= p->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 1 ).percent();
+    }
+
+    double composite_crit_damage_bonus_multiplier() const override
+    {
+      auto cm = base_t::composite_crit_damage_bonus_multiplier();
+
+      if ( dh()->talent.devourer.midnight2->ok() )
+      {
+        cm *= 1.0 + dh()->talent.devourer.midnight2->effectN( 3 ).percent() * dh()->cache.spell_crit_chance();
+      }
+
+      return cm;
+    }
+
+    double composite_da_multiplier( const action_state_t* s ) const override
+    {
+      double m = base_t::composite_da_multiplier( s );
+
+      if ( s->chain_target != 0 )
+      {
+        m *= dh()->spec.collapsing_star_spell->effectN( 2 ).percent();
+      }
+
+      return m;
+    }
+
+    void execute() override
+    {
+      base_t::execute();
+
+      dh()->spawn_soul_fragment(
+          dh()->proc.soul_fragment_from_star_fragments, soul_fragment::LESSER,
+          as<unsigned>( dh()->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 2 ).base_value() ) );
     }
   };
 
@@ -6696,9 +6750,8 @@ struct void_ray_t
 
     double shattered_souls_chance( action_state_t* s ) override
     {
-      double m = base_t::shattered_souls_chance( s );
-
-      m *= 1.0 + dh()->talent.devourer.waste_not->effectN( 1 ).percent();
+      // 12/28/2026 Waste Not does not apply to the additional 1%
+      double m = shattered_souls_base_chance * ( 1.0 + dh()->talent.devourer.waste_not->effectN( 1 ).percent() ) + 0.01;
 
       m /= s->n_targets;
 
@@ -9796,9 +9849,15 @@ struct voidfall_spending_buff_t : public demon_hunter_buff_t<buff_t>
 
   void decrement( int stacks, double value ) override
   {
+    // expire() triggers Final Hour when the last stack is removed
+    const bool last_stack = stacks == 0 || check() <= stacks;
+
     base_t::decrement( stacks, value );
 
-    dh()->buff.voidfall_final_hour->trigger( stacks );
+    if ( !last_stack || dh()->specialization() != DEMON_HUNTER_DEVOURER )
+    {
+      dh()->buff.voidfall_final_hour->trigger( stacks );
+    }
   }
 
   void expire( timespan_t d ) override
@@ -12947,7 +13006,8 @@ double demon_hunter_t::fury_state_t::fury_drain_per_second( int stacks ) const
   {
     // Reduced while casting Collapsing Star / channeling Void Ray.
     // 2026-08-16 -- Remeasured on 12.1 to be a factor of 10.
-    drain *= 0.1;
+    // 12/28/2026 Factor of 8 on 12.2.0.71601
+    drain *= 0.125;
   }
 
   if ( drain_stacks < 1 )
