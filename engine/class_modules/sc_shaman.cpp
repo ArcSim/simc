@@ -9006,6 +9006,14 @@ struct ascendance_t : public shaman_spell_t
          p()->summon_ancestor(); //not pretty but we need to trigger rolls for all hits before the hits happen
         }
       }
+
+      if ( !background )
+      {
+        for ( auto ancestor : p()->pet.ancestor )
+        {
+          debug_cast<pet::ancestor_t*>( ancestor )->trigger_cast( ancestor_cast::CHAIN_LIGHTNING, player->target );
+        }
+      }
       for ( size_t i = 0; i < std::min( tl.size(), as<size_t>( data().effectN( 7 ).base_value() ) ); ++i )
       {
         p()->trigger_secondary_flame_shock( tl[ i ], spell_variant::ASCENDANCE );
