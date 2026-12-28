@@ -5672,7 +5672,7 @@ struct stormstrike_base_t : public shaman_attack_t
 
     p()->trigger_awakening_storms( execute_state );
 
-    if ( p()->buff.lightning_strikes->up() )
+    if ( strike_type != strike_variant::STORMFLURRY && p()->buff.lightning_strikes->up() )
     {
       p()->generate_maelstrom_weapon( this, 1 );
       p()->buff.lightning_strikes->decrement();
