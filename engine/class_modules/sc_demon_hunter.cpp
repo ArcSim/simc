@@ -83,7 +83,7 @@ public:
 
 constexpr unsigned MAX_SOUL_FRAGMENTS          = 6;
 constexpr unsigned HAVOC_MAX_SOUL_FRAGMENTS    = 5;
-constexpr unsigned DEVOURER_MAX_SOUL_FRAGMENTS = 10;
+constexpr unsigned DEVOURER_MAX_SOUL_FRAGMENTS = 11;
 constexpr double VENGEFUL_RETREAT_DISTANCE     = 20.0;
 constexpr double THE_HUNT_LEAP_SPEED = 25.0;  // yd/s, approximate The Hunt charge speed (no velocity in spell data)
 
