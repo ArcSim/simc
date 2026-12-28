@@ -4748,12 +4748,27 @@ struct black_arrow_t final : public black_arrow_base_t
   struct withering_fire_t final : hunter_ranged_attack_t
   {
     black_arrow_dot_t* dot;
+    bleak_powder_t* bleak_powder = nullptr;
 
     withering_fire_t( util::string_view n, hunter_t* p ) : hunter_ranged_attack_t( n, p, p->talents.withering_fire_black_arrow ),
       dot( p->get_background_action<black_arrow_dot_t>( "black_arrow_dot" ) )
     {
       background = dual = true;
       impact_action = dot;
+
+      if ( p->talents.bleak_powder.ok() )
+        bleak_powder = p->get_background_action<bleak_powder_t>( "bleak_powder" );
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      hunter_ranged_attack_t::impact( s );
+
+      if ( bleak_powder && p()->cooldowns.bleak_powder->up() )
+      {
+        bleak_powder->execute_on_target( s->target );
+        p()->cooldowns.bleak_powder->start();
+      }
     }
   };
 
