@@ -181,9 +181,8 @@ struct void_tear_t final : public priest_spell_t
 {
   void_tear_t( priest_t& p ) : priest_spell_t( "void_tear", p, p.dot_spells.void_tear )
   {
-    background                 = true;
-    dot_behavior               = DOT_EXTEND;
-    affected_by_shadow_weaving = true;
+    background   = true;
+    dot_behavior = DOT_EXTEND;
   }
 };
 
