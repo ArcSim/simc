@@ -1265,8 +1265,9 @@ struct arcane_phoenix_pet_t final : public mage_pet_t
       o()->buffs.spellfire_sphere->expire();
     }
 
+    // The first spell comes one second after the Phoenix
     assert( !cast_event );
-    schedule_cast();
+    cast_event = make_event( *sim, cast_period, [ this ] { schedule_cast(); } );
   };
 
   void demise() override
@@ -1276,16 +1277,16 @@ struct arcane_phoenix_pet_t final : public mage_pet_t
 
     mage_pet_t::demise();
 
+    // The spell of the last second loses its hit half of the time, its Mana Cascade always comes.
+    // In Combustion there is one more Mana Cascade a second later.
+    if ( cast_event && !sim->event_mgr.canceled && o()->talents.ashes_of_inspiration.ok() )
+    {
+      timespan_t stop = o()->specialization() == MAGE_FIRE ? 1.5_s : 0.5_s;
+      for ( timespan_t t = cast_event->remains(); t < stop; t += cast_period )
+        make_event( *sim, t, [ this ] { o()->buffs.mana_cascade->trigger( as<int>( o()->talents.ashes_of_inspiration->effectN( 1 ).base_value() ) ); } );
+    }
+
     event_t::cancel( cast_event );
-
-    // TODO: Move all of this to Arcane Surge/Combustion expire; these effects happen even when
-    // not talented into Arcane Phoenix
-    if ( !o()->talents.memory_of_alar.ok() )
-      return;
-
-    auto spec = o()->specialization();
-    auto buff = spec == MAGE_FIRE ? o()->buffs.hyperthermia : o()->buffs.arcane_soul;
-    buff->trigger( o()->talents.memory_of_alar->effectN( spec == MAGE_FIRE ? 2 : 1 ).time_value() );
   };
 
   void create_actions() override;
@@ -1462,6 +1463,8 @@ struct combustion_t final : public buff_t
         current_mastery_amount = 0.0;
         current_sp_amount = 0.0;
         p->buffs.fiery_rush->expire();
+        if ( p->talents.memory_of_alar.ok() && p->talents.invocation_arcane_phoenix.ok() )
+          p->buffs.hyperthermia->trigger( p->talents.memory_of_alar->effectN( 2 ).time_value() );
         if ( p->talents.burnout.ok() )
         {
           for ( auto t : p->action.ignite->target_list() )
@@ -3418,8 +3421,9 @@ struct arcane_surge_t final : public arcane_mage_spell_t
 
     p()->trigger_clearcasting( clearcasting_source );
 
+    // The Phoenix does not stay longer with Spellfire Spheres. The hit of its last second is lost half of the time.
     if ( p()->pets.arcane_phoenix )
-      p()->pets.arcane_phoenix->summon( duration ); // TODO: The extra random pet duration can sometimes result in an extra cast.
+      p()->pets.arcane_phoenix->summon( buff->buff_duration() + ( rng().roll( 0.5 ) ? 100_ms : -100_ms ) );
 
     arcane_mage_spell_t::execute();
   }
@@ -3595,8 +3599,9 @@ struct combustion_t final : public fire_mage_spell_t
 
     buff->trigger( -1, value, -1.0, duration );
     p()->cooldowns.fire_blast->reset( false, as<int>( p()->talents.spontaneous_combustion->effectN( 1 ).base_value() ) );
+    // The Phoenix does not stay longer with Spellfire Spheres. The hit of its last second is lost half of the time.
     if ( p()->pets.arcane_phoenix )
-      p()->pets.arcane_phoenix->summon( duration ); // TODO: The extra random pet duration can sometimes result in an extra cast.
+      p()->pets.arcane_phoenix->summon( buff->buff_duration() + ( rng().roll( 0.5 ) ? 100_ms : -100_ms ) );
   }
 };
 
@@ -6565,6 +6570,11 @@ void mage_t::create_buffs()
                                       ->set_chance( talents.arcane_salvo.ok() )
                                       ->set_constant_behavior( buff_constant_behavior::NEVER_CONSTANT );
   buffs.arcane_surge              = make_buff( this, "arcane_surge", find_spell( 365362 ) )
+                                      ->set_stack_change_callback( [ this ] ( buff_t*, int, int cur )
+                                        {
+                                          if ( cur == 0 && talents.memory_of_alar.ok() && talents.invocation_arcane_phoenix.ok() )
+                                            buffs.arcane_soul->trigger( talents.memory_of_alar->effectN( 1 ).time_value() );
+                                        } )
                                       ->set_default_value_from_effect( 1 )
                                       ->set_affects_regen( true );
   buffs.clearcasting              = make_buff( this, "clearcasting", find_spell( 263725 ) )
@@ -7422,7 +7432,9 @@ void mage_t::trigger_fired_up()
     cooldowns.fire_blast->adjust( -talents.fired_up_1->effectN( 2 ).time_value(), false, false );
     buffs.combustion->extend_duration( talents.fired_up_1->effectN( 3 ).time_value() );
 
-    if ( pets.arcane_phoenix && !pets.arcane_phoenix->is_sleeping() )
+    // The Phoenix does not stay longer for a Fired Up in its first second
+    if ( pets.arcane_phoenix && !pets.arcane_phoenix->is_sleeping()
+      && sim->current_time() - pets.arcane_phoenix->arise_time >= 1_s )
       pets.arcane_phoenix->adjust_duration( talents.fired_up_1->effectN( 3 ).time_value() );
 
     if ( buffs.combustion->check() )
