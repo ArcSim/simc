@@ -395,6 +395,18 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     }
   };
   light_within_t* lw;
+
+  // Blade of Vengeance (404358) is reduced beyond 5 enemies, the main target of Blade of Justice does not count and is never reduced
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = paladin_melee_attack_t::composite_aoe_multiplier( s );
+
+    if ( s->chain_target > 0 && s->n_targets > 6 )
+      m *= std::sqrt( 5.0 / ( s->n_targets - 1 ) );
+
+    return m;
+  }
+
   blade_of_justice_t(paladin_t* p, double mul)
     : paladin_melee_attack_t( "blade_of_justice_walk_into_light", p, p->talents.blade_of_justice ),
     lw(nullptr)
@@ -406,7 +418,6 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     {
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe                 = -1;
-      reduced_aoe_targets = 5;
     }
     if ( p->talents.light_within_3->ok() )
     {
@@ -426,7 +437,6 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     {
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe = -1;
-      reduced_aoe_targets = 5;
     }
     if (p->talents.light_within_3->ok())
     {
