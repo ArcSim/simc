@@ -1575,6 +1575,7 @@ struct mage_spell_t : public spell_t
     // Misc
     bool clearcasting = false;
     bool fires_ire = true;
+    bool dualcasting_adept = false;
     bool illuminated_thoughts = false;
     bool overflowing_energy = false;
   } affected_by;
@@ -1618,6 +1619,7 @@ public:
     energize_type = action_energize::NONE;
     affected_by.savant = data().affected_by( p->spec.savant->effectN( 5 ) );
     // TODO: This could be a bit more robust; also the on-impact version
+    affected_by.dualcasting_adept = p->talents.dualcasting_adept.ok() && data().affected_by( p->talents.dualcasting_adept->effectN( 2 ) );
     affected_by.freeze_and_shatter_1 = data().affected_by( p->spec.freeze_and_shatter->effectN( 1 ) );
     affected_by.freeze_and_shatter_2 = data().affected_by( p->spec.freeze_and_shatter->effectN( 2 ) );
 
@@ -1805,6 +1807,7 @@ public:
     tick_may_crit = spell->flags( SX_TICK_MAY_CRIT );
     rolling_periodic = spell->flags( SX_ROLLING_PERIODIC );
 
+    affected_by.dualcasting_adept = p()->talents.dualcasting_adept.ok() && spell->affected_by( p()->talents.dualcasting_adept->effectN( 2 ) );
     affected_by.freeze_and_shatter_1 = spell->affected_by( p()->spec.freeze_and_shatter->effectN( 1 ) );
     affected_by.freeze_and_shatter_2 = spell->affected_by( p()->spec.freeze_and_shatter->effectN( 2 ) );
 
@@ -1983,7 +1986,10 @@ public:
       double spell_bonus  = composite_crit_damage_bonus_multiplier() * composite_target_crit_damage_bonus_multiplier( s->target );
       double global_bonus = composite_player_critical_multiplier( s );
       trigger_dmg /= 1.0 + s->result_crit_bonus;
-      trigger_dmg *= ( 1.0 + spell_bonus ) * global_bonus;
+      // Ignite leaves out the bonus of Dualcasting Adept
+      if ( affected_by.dualcasting_adept )
+        spell_bonus /= 1.0 + p()->talents.dualcasting_adept->effectN( 2 ).percent();
+      trigger_dmg *= 2.0 * spell_bonus * global_bonus;
       // TODO: This calculation is incomplete because it doesn't take into
       // account crit_bonus or the pvp rules. However, in normal situations
       // it's pretty close to what happens in game.
