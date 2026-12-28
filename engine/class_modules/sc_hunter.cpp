@@ -547,6 +547,7 @@ public:
     cooldown_t* salvo;
     
     cooldown_t* dire_beast;
+    cooldown_t* dire_summons;
     cooldown_t* kill_command;
     cooldown_t* wild_thrash;
 
@@ -1100,6 +1101,7 @@ public:
     cooldowns.barbed_shot   = get_cooldown( "barbed_shot" );
     cooldowns.bestial_wrath = get_cooldown( "bestial_wrath" );
     cooldowns.dire_beast    = get_cooldown( "dire_beast" );
+    cooldowns.dire_summons  = get_cooldown( "dire_summons_icd" );
     cooldowns.wild_thrash   = get_cooldown( "wild_thrash" );
 
     cooldowns.wildfire_bomb       = get_cooldown( "wildfire_bomb" );
@@ -5077,7 +5079,11 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
     if ( p()->talents.barbed_scales.ok() )
       p()->cooldowns.barbed_shot->adjust( -p()->talents.barbed_scales->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
+    if ( p()->cooldowns.dire_summons->up() )
+    {
+      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
+      p()->cooldowns.dire_summons->start();
+    }
 
     p()->buffs.hogstrider->expire();
 
@@ -6884,6 +6890,9 @@ struct kill_command_t: public hunter_spell_t
 
     const bool summons_wyvern = p()->buffs.howl_of_the_pack_leader_wyvern->check();
 
+    // The Kill Command that starts the 30 sec does not shorten them
+    const bool howl_running = p()->buffs.howl_of_the_pack_leader_cooldown->check();
+
     p()->consume_howl_of_the_pack_leader( target );
 
     int tip_stacks = 1;
@@ -6904,7 +6913,11 @@ struct kill_command_t: public hunter_spell_t
 
     p()->cooldowns.wildfire_bomb->adjust( -p()->talents.wildfire_infusion->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
+    if ( howl_running && p()->cooldowns.dire_summons->up() )
+    {
+      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
+      p()->cooldowns.dire_summons->start();
+    }
     
     if ( !summons_wyvern && p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
     {
@@ -8267,6 +8280,8 @@ void hunter_t::init_spells()
   cooldowns.salvo->duration = talents.volley->duration();
 
   cooldowns.dire_beast->duration = talents.dire_beast->internal_cooldown();
+
+  cooldowns.dire_summons->duration = talents.dire_summons->internal_cooldown();
 
   cooldowns.strike_as_one->duration = talents.strike_as_one->internal_cooldown();
 
