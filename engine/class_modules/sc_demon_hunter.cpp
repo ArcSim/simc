@@ -6079,11 +6079,47 @@ struct devour_t : public consume_base_t
 
 struct consume_t : public consume_base_t
 {
-  struct star_remnant_t : demon_hunter_spell_t
+  struct star_remnant_t : public shattered_souls_trigger_t<otherworldly_focus_benefit_t<demon_hunter_spell_t>>
   {
-    star_remnant_t( util::string_view n, demon_hunter_t* p )
-      : demon_hunter_spell_t( n, p, p->set_bonuses.star_remnant_damage )
+    star_remnant_t( util::string_view n, demon_hunter_t* p ) : base_t( n, p, p->set_bonuses.star_remnant_damage )
     {
+      background          = true;
+      aoe                 = -1;
+      reduced_aoe_targets = p->spec.collapsing_star_spell->effectN( 1 ).base_value();
+      base_multiplier *= p->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 1 ).percent();
+    }
+
+    double composite_crit_damage_bonus_multiplier() const override
+    {
+      auto cm = base_t::composite_crit_damage_bonus_multiplier();
+
+      if ( dh()->talent.devourer.midnight2->ok() )
+      {
+        cm *= 1.0 + dh()->talent.devourer.midnight2->effectN( 3 ).percent() * dh()->cache.spell_crit_chance();
+      }
+
+      return cm;
+    }
+
+    double composite_da_multiplier( const action_state_t* s ) const override
+    {
+      double m = base_t::composite_da_multiplier( s );
+
+      if ( s->chain_target != 0 )
+      {
+        m *= dh()->spec.collapsing_star_spell->effectN( 2 ).percent();
+      }
+
+      return m;
+    }
+
+    void execute() override
+    {
+      base_t::execute();
+
+      dh()->spawn_soul_fragment(
+          dh()->proc.soul_fragment_from_star_fragments, soul_fragment::LESSER,
+          as<unsigned>( dh()->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 2 ).base_value() ) );
     }
   };
 
