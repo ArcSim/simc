@@ -6877,6 +6877,18 @@ struct void_meteor_t : public shaman_spell_t
     background = true;
     callbacks = false;
   }
+
+  double composite_da_multiplier( const action_state_t* s ) const override
+  {
+    double m = shaman_spell_t::composite_da_multiplier( s );
+
+    if ( s->chain_target == 0 )
+    {
+      m *= data().effectN( 1 ).sp_coeff() / spell_power_mod.direct;
+    }
+
+    return m;
+  }
 };
 
 // Lava Burst Spell =========================================================
