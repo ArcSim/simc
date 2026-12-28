@@ -4407,12 +4407,9 @@ using namespace helpers;
       {
         if ( active_2pc<MID3>() )
         {
-          // NOTE: 2026-12-16 Doom's MID3 2pc does not increase damage to secondary targets (bug)
-          if ( !p()->bugs )
-            m *= 1.0 + ( p()->tier.wl_demonology_12_2_class_set_2pc->effectN( 2 ).percent() * stacks_on_expire );
+          m *= 1.0 + ( p()->tier.wl_demonology_12_2_class_set_2pc->effectN( 2 ).percent() * stacks_on_expire );
         }
-        // NOTE: 2026-12-16 Doom's MID3 4pc does not increase damage to secondary targets (bug)
-        if ( !p()->bugs && active_4pc<MID3>() && stacks_on_expire >= as<int>( p()->tier.wl_demonology_12_2_class_set_4pc->effectN( 1 ).base_value() ) )
+        if ( active_4pc<MID3>() && stacks_on_expire >= as<int>( p()->tier.wl_demonology_12_2_class_set_4pc->effectN( 1 ).base_value() ) )
           m *= p()->tier.wl_demonology_12_2_class_set_4pc->effectN( 2 ).percent();
       }
 
@@ -4465,13 +4462,7 @@ using namespace helpers;
       {
         if ( active_2pc<MID3>() )
         {
-          // NOTE: 2026-12-16 With the MID3 2pc, Doom's host damage uses a 15% bonus on the PTR instead of the tooltip's 30% (bug)
-          // In addition, Doom multiplies the entire host damage multiplier by the stack count (bug):
-          //   '( ( 1.0 + bonus ) * stacks )' instead of '1.0 + ( ( bonus * stacks ) )'
-          if ( p()->bugs )
-            m *= ( 1.0 + p()->tier.wl_demonology_12_2_class_set_2pc->effectN( 2 ).percent() ) * stacks_on_expire;
-          else
-            m *= 1.0 + ( p()->tier.wl_demonology_12_2_class_set_2pc->effectN( 1 ).percent() * stacks_on_expire );
+          m *= 1.0 + ( p()->tier.wl_demonology_12_2_class_set_2pc->effectN( 1 ).percent() * stacks_on_expire );
         }
         if ( active_4pc<MID3>() && stacks_on_expire >= as<int>( p()->tier.wl_demonology_12_2_class_set_4pc->effectN( 1 ).base_value() ) )
           m *= p()->tier.wl_demonology_12_2_class_set_4pc->effectN( 2 ).percent();

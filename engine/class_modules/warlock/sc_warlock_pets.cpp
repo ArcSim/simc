@@ -2129,6 +2129,10 @@ void dominion_of_argus_pet_t::reschedule_main_action()
 timespan_t dominion_of_argus_pet_t::gcd_reaction_delay()
 {
   // NOTE: 2026-12-12 After waiting for the GCD, some DoA pets react on ~0.4s AI ticks, modeled as a shifted exponential
+  // After the first cast they follow at once, one in twenty comes a tick later
+  if ( gcd_ai_delay && sim->current_time() - arise_time > 2_s )
+    return 120_ms + ( rng().roll( 0.05 ) ? 400_ms : 0_ms );
+
   return gcd_ai_delay ? 50_ms + rng().exponential( 280_ms ) : 0_ms;
 }
 
@@ -2231,7 +2235,7 @@ struct blaze_missile_t : public dominion_of_argus_spell_base_t
   blaze_missile_t( dominion_of_argus_pet_t* p )
     : dominion_of_argus_spell_base_t( "Blaze Missile", p, p->find_spell( 1282533 ) )
   {
-    // Grand Warlock Alythess casts Blaze every 2.0s regardless of haste or distance, modeled as an unhasted 2s GCD
+    // Grand Warlock Alythess casts Blaze every 2.0s, modeled as an unhasted 2s GCD
     trigger_gcd = 2_s;
 
     impact_action = new blaze_t( p );
@@ -2239,6 +2243,15 @@ struct blaze_missile_t : public dominion_of_argus_spell_base_t
     impact_action->stats = stats;
     stats->action_list.push_back( impact_action );
     name_str_reporting = "blaze";
+  }
+
+  timespan_t gcd() const override
+  {
+    // Every second once the cast itself takes a second or less
+    if ( execute_time() <= 1_s )
+      return 1_s;
+
+    return dominion_of_argus_spell_base_t::gcd();
   }
 
   void impact( action_state_t* s ) override
@@ -2362,13 +2375,6 @@ struct soul_barrage_cast_t : public dominion_of_argus_spell_base_t
     name_str_reporting = "soul_barrage";
   }
 
-  void execute() override
-  {
-    dominion_of_argus_spell_base_t::execute();
-
-    // NOTE: 2026-12-12 Antoran Jailer cannot start a new cast until ~0.3s after the previous one finishes
-    player->gcd_ready = std::max( player->gcd_ready, sim->current_time() + 300_ms );
-  }
 };
 
 antoran_jailer_t::antoran_jailer_t( warlock_t* owner )
