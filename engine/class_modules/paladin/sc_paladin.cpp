@@ -1801,7 +1801,7 @@ double hammer_of_wrath_t::composite_target_multiplier( player_t* target ) const
   double ctm = judgment_base_t::composite_target_multiplier( target );
 
   // Damage is fully effective at 20% HP, according to Vael
-  double min = 20.0;
+  double min = p()->specialization() == PALADIN_RETRIBUTION ? 0.0 : 20.0;  // Retribution needs an enemy at 0% for all of it
   ctm *= 1.0 + p()->talents.vengeful_wrath->effectN( 1 ).percent() *
                    ( 1.0 - ( std::max( target->health_percentage() - min, 0.0 ) / ( 100.0 - min ) ) );
   return ctm;
