@@ -1286,10 +1286,12 @@ struct arcane_phoenix_pet_t final : public mage_pet_t
 
 struct arcane_barrage_t final : public arcane_phoenix_spell_t
 {
-  arcane_barrage_t( std::string_view n, arcane_phoenix_pet_t* p ) :
+  arcane_barrage_t( std::string_view n, arcane_phoenix_pet_t* p, bool single = false ) :
     arcane_phoenix_spell_t( n, p, p->find_spell( 450499 ) )
   {
     is_mage_spell = true;
+    if ( single )
+      spell_power_mod.direct = 2.4; // 450500, not in the spell data
   }
 };
 
@@ -1391,7 +1393,7 @@ void arcane_phoenix_pet_t::create_actions()
 {
   mage_pet_t::create_actions();
 
-  st_actions.push_back( get_action<arcane_barrage_t>( "arcane_barrage", this ) );
+  st_actions.push_back( get_action<arcane_barrage_t>( "arcane_barrage_single", this, true ) );
   st_actions.push_back( get_action<pyroblast_t>( "pyroblast", this ) );
 
   aoe_actions.push_back( get_action<arcane_barrage_t>( "arcane_barrage", this ) );
