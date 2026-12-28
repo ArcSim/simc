@@ -3421,9 +3421,6 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
     return chance;
   }
 
-  // Chain Lightning rolls Feedback Loop once per cast, not once per overload
-  mutable timespan_t feedback_loop_rolled = timespan_t::min();
-
   bool trigger_elemental_overload( const action_state_t* source_state, double override_chance = -1.0, bool proc_of_proc = false ) const
   {
     if ( !p()->mastery.elemental_overload->ok() )
@@ -3458,10 +3455,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
         source_state->target->name() );
     }
 
-    if ( !proc_of_proc && p()->talent.feedback_loop_3.ok() &&
-         !( id == 188443 && ( feedback_loop_rolled == sim->current_time() || p()->buff.ascendance->check() ) ) )
+    if (!proc_of_proc && p()->talent.feedback_loop_3.ok())
     {
-      feedback_loop_rolled = sim->current_time();
       trigger_elemental_overload( source_state, p()->talent.feedback_loop_3->effectN( 1 ).percent(), true );
     }
 
