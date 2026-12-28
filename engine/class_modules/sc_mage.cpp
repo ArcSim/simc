@@ -5529,6 +5529,19 @@ struct controlled_instincts_t final : public spell_t
 
     base_dd_min = base_dd_max = 1.0;
   }
+
+  void execute() override
+  {
+    // 6 enemies are picked and the splinter's own target can be one of them
+    if ( player->bugs )
+    {
+      double n = static_cast<double>( sim->target_non_sleeping_list.size() );
+      aoe = as<int>( debug_cast<mage_t*>( player )->talents.controlled_instincts->effectN( 5 ).base_value() );
+      if ( n > 6 && rng().roll( 1.0 - 6.0 / n ) )
+        aoe++;
+    }
+    spell_t::execute();
+  }
 };
 
 struct splinter_t final : public mage_spell_t
