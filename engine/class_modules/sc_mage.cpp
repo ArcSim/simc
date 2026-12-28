@@ -2600,7 +2600,8 @@ struct ignite_t final : public residual_action::residual_periodic_action_t<spell
       debuff->current_value += d->state->result_amount * p->sets->set( MAGE_FIRE, MID3, B2 )->effectN( 1 ).percent();
     }
 
-    if ( !p->executing || p->executing->id != 2948 ) // Heat Shimmer cannot trigger while Scorch is casting
+    // Heat Shimmer cannot trigger while Scorch is casting or during Combustion
+    if ( ( !p->executing || p->executing->id != 2948 ) && !p->buffs.combustion->check() )
       p->buffs.heat_shimmer->trigger();
 
     if ( p->get_active_dots( d ) <= p->talents.intensifying_flame->effectN( 1 ).base_value() )
