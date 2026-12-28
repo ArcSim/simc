@@ -3510,7 +3510,7 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
 
     // Add excessive amount to ensure overload proc with SK,
     // since chain spells divide chance by X
-    if ( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() )
+    if ( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() && id != 188196 )
     {
       chance += 10.0;
     }
