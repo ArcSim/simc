@@ -6919,7 +6919,8 @@ struct chain_lightning_t : public chained_base_t
       m *= p()->ad_122_strike_mul;
     }
 
-    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) )
+    // Only the strikes you press are reduced, Stormflurry's repeats and the free Arc Discharge strike are not
+    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) && sv == strike_variant::NORMAL )
     {
       m *= p()->talent.ride_the_lightning->effectN( 2 ).percent();
     }
