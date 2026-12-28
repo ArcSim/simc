@@ -2582,10 +2582,12 @@ public:
         ab::data().affected_by( player->find_spell( 1326788 )->effectN( 2 ) );
 
 
-    affected_by_elemental_unity_fe_da = ab::data().affected_by( player->buff.fire_elemental->data().effectN( 4 ) );
+    // Lava Burst is listed with its damage id 285452, the action has the button's id
+    affected_by_elemental_unity_fe_da =
+        ab::data().affected_by( player->buff.fire_elemental->data().effectN( 4 ) ) || ab::data().id() == 51505;
     affected_by_elemental_unity_fe_ta = ab::data().affected_by( player->buff.fire_elemental->data().effectN( 5 ) );
-    affected_by_elemental_unity_se_da = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 3 ) );
-    affected_by_elemental_unity_se_ta = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_da = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_ta = ab::data().affected_by( player->buff.storm_elemental->data().effectN( 5 ) );
     affected_by_flametongue_da = ab::data().affected_by( player->spell.improved_flametongue_weapon->effectN( 1 ) );
     affected_by_flametongue_ta = ab::data().affected_by( player->spell.improved_flametongue_weapon->effectN( 2 ) );
     affected_by_lightning_cap_da = ab::data().affected_by( player->talent.lightning_capacitor->effectN( 1 ) );
@@ -3701,9 +3703,9 @@ struct pet_action_t : public T_ACTION
     affected_by_elemental_unity_fe_ta =
         T_ACTION::data().affected_by( o()->buff.fire_elemental->data().effectN( 5 ) );
     affected_by_elemental_unity_se_da =
-        T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 3 ) );
-    affected_by_elemental_unity_se_ta =
         T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 4 ) );
+    affected_by_elemental_unity_se_ta =
+        T_ACTION::data().affected_by( o()->buff.storm_elemental->data().effectN( 5 ) );
   }
 
   T_PET* p() const
