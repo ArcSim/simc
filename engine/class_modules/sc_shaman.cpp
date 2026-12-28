@@ -1586,6 +1586,9 @@ public:
     int ls_122 = -1;
   } options;
 
+  // Master of the Elements bonus of the last Voltaic Blaze, for the Flame Shocks it applies
+  double voltaic_blaze_moe = 0.0;
+
   // Cooldowns
   struct
   {
@@ -3386,7 +3389,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
   {
     double m = base_t::action_multiplier();
 
-    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() )
+    // Flame Shock takes it as a snapshot
+    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() && id != 188389 )
     {
       m *= 1.0 + p()->buff.master_of_the_elements->value();
     }
@@ -8810,6 +8814,25 @@ public:
     return m;
   }
 
+  double composite_persistent_multiplier( const action_state_t* s ) const override
+  {
+    double m = shaman_spell_t::composite_persistent_multiplier( s );
+
+    if ( p()->talent.master_of_the_elements.ok() )
+    {
+      if ( is_variant( spell_variant::VOLTAIC_BLAZE ) )
+      {
+        m *= 1.0 + p()->voltaic_blaze_moe;
+      }
+      else if ( is_variant( spell_variant::NORMAL ) )
+      {
+        m *= 1.0 + p()->buff.master_of_the_elements->value();
+      }
+    }
+
+    return m;
+  }
+
   double dot_duration_pct_multiplier( const action_state_t* s ) const override
   {
     auto mul = shaman_spell_t::dot_duration_pct_multiplier( s );
@@ -10530,6 +10553,9 @@ struct voltaic_blaze_t : public shaman_spell_t
     double composite_target_crit_chance( player_t* /* t */ ) const override
     { return 1.0; }
 
+    double action_multiplier() const override
+    { return shaman_spell_t::action_multiplier() * ( 1.0 + p()->voltaic_blaze_moe ); }
+
     void impact( action_state_t* state ) override
     {
       shaman_spell_t::impact( state );
@@ -10550,6 +10576,12 @@ struct voltaic_blaze_t : public shaman_spell_t
 
   void execute() override
   {
+    if ( p()->talent.master_of_the_elements.ok() )
+    {
+      p()->voltaic_blaze_moe = p()->buff.master_of_the_elements->value();
+      p()->buff.master_of_the_elements->decrement();
+    }
+
     shaman_spell_t::execute();
 
     p()->generate_maelstrom_weapon( execute_state, as<int>( data().effectN( 2 ).base_value() ) );
