@@ -8960,15 +8960,16 @@ void actions::rogue_action_t<Base>::trigger_lingering_shadow( const action_state
   if ( !affected_by.lingering_shadow.direct )
     return;
 
-  int stacks = p()->buffs.lingering_shadow->stack();
-  if ( stacks < 1 )
+  if ( !p()->buffs.lingering_shadow->check() )
     return;
 
-  // Tooltips imply a bonus of 1% per stack, appears to use mitigated result
-  double multiplier = affected_by.lingering_shadow.direct_percent * ( stacks / 100.0 );
+  // Fades with the time left, not with the stacks shown. Uses the mitigated result
+  double multiplier = affected_by.lingering_shadow.direct_percent * p()->buffs.lingering_shadow->max_stack() / 100.0 *
+                      ( p()->buffs.lingering_shadow->remains() / p()->buffs.lingering_shadow->buff_duration() );
 
   // 2026-10-15 -- Lingering Shadow was still not added to the Lingering Darkness whitelists
-  if ( p()->talent.deathstalker.lingering_darkness->ok() )
+  // Shadow hits already have it
+  if ( p()->talent.deathstalker.lingering_darkness->ok() && ab::data().get_school_type() != SCHOOL_SHADOW )
   {
     multiplier *= p()->buffs.lingering_darkness->stack_value_direct();
   }
