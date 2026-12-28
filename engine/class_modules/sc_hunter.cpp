@@ -2800,11 +2800,7 @@ struct kill_command_bm_t: public hunter_pet_attack_t<hunter_main_pet_base_t>
     if ( o() -> talents.kill_cleave.ok() && s -> action -> result_is_hit( s -> result ) &&
       s -> action -> sim -> active_enemies > 1 && p() -> hunter_pet_t::buffs.beast_cleave -> up() )
     {
-      // Target multipliers do not replicate to secondary targets
-      const double target_da_multiplier = ( 1.0 / s->target_da_multiplier );
-      const double target_pet_multiplier = ( 1.0 / s->target_pet_multiplier );
-
-      const double amount = s->result_total * o()->talents.kill_cleave->effectN( 1 ).percent() * target_da_multiplier * target_pet_multiplier;
+      const double amount = s->result_total * o()->talents.kill_cleave->effectN( 1 ).percent();
       p()->actions.kill_cleave->execute_on_target( s->target, amount );
     }
   }
