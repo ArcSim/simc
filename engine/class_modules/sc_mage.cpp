@@ -1469,7 +1469,13 @@ struct combustion_t final : public buff_t
           for ( auto t : p->action.ignite->target_list() )
           {
             auto ignite = p->action.ignite->get_dot( t );
-            auto damage = ignite_bank( ignite ) * p->talents.burnout->effectN( 1 ).percent();
+            if ( !ignite->is_ticking() )
+              continue;
+
+            // Burnout uses the exact time left on Ignite, not the ticks it has left
+            auto state = debug_cast<residual_action::residual_periodic_state_t*>( ignite->state );
+            double damage = state->tick_amount * ( ignite->remains() / ignite->current_action->tick_time( state ) ) * p->talents.burnout->effectN( 1 ).percent();
+            damage *= ( 1.0 + p->spec.fire_mage->effectN( 1 ).percent() ) * ( 1.0 + p->buffs.spellfire_sphere->check_stack_value() );
             if ( damage > 0.0 )
               p->action.burnout->execute_on_target( t, damage );
           }
