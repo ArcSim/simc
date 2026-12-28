@@ -5549,7 +5549,7 @@ struct secret_technique_t : public rogue_attack_t
 
       if ( cast_state( state )->cast_mid3_subtlety_2pc )
       {
-        m *= p()->set_bonuses.mid3_subtlety_2pc->effectN( 2 ).percent(); // Scripted value
+        m *= p()->spec.mid3_subtlety_2pc_buff->effectN( 1 ).percent(); // Scripted value
       }
 
       return m;
@@ -5570,8 +5570,6 @@ struct secret_technique_t : public rogue_attack_t
 
   struct secret_technique_attack_t : public rogue_attack_t
   {
-    player_t* mid3_reduced_target = nullptr;
-
     secret_technique_attack_t( util::string_view name, rogue_t* p, const spell_data_t* s ) :
       rogue_attack_t( name, p, s )
     {
@@ -5600,9 +5598,7 @@ struct secret_technique_t : public rogue_attack_t
 
       if ( cast_state( state )->cast_mid3_subtlety_2pc )
       {
-        // The player's own hit is reduced on one enemy only, see composite_target_multiplier
-        if ( secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE_CLONE )
-          m *= p()->set_bonuses.mid3_subtlety_2pc->effectN( 2 ).percent(); // Scripted value
+        m *= p()->spec.mid3_subtlety_2pc_buff->effectN( 1 ).percent(); // Scripted value
       }
 
       return m;
@@ -5620,22 +5616,11 @@ struct secret_technique_t : public rogue_attack_t
       if ( target != this->target )
         m *= p()->spec.secret_technique->effectN( 3 ).percent();
 
-      if ( mid3_reduced_target && target == mid3_reduced_target )
-        m *= p()->set_bonuses.mid3_subtlety_2pc->effectN( 2 ).percent();
-
       return m;
     }
 
     void execute() override
     {
-      mid3_reduced_target = nullptr;
-      if ( secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE && p()->buffs.mid3_subtlety_2pc->check() )
-      {
-        const auto& tl = target_list();
-        if ( !tl.empty() )
-          mid3_reduced_target = tl[ rng().range( tl.size() ) ];
-      }
-
       rogue_attack_t::execute();
 
       if ( hit_any_target && secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE_CLONE &&
