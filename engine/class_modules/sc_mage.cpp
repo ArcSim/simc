@@ -4226,7 +4226,8 @@ struct void_bolt_t final : public frost_mage_spell_t
 
     if ( comet && result_is_hit( s->result ) && p()->cooldowns.void_comet->up() && rng().roll( comet_chance ) )
     {
-      p()->cooldowns.void_comet->start( comet_icd );
+      // The Orb pulse exactly 1 sec later finds the cooldown over only about half of the time
+      p()->cooldowns.void_comet->start( comet_icd + timespan_t::from_millis( rng().roll( 0.5 ) ? 0 : 10 ) );
       comet->execute_on_target( s->target );
     }
   }
