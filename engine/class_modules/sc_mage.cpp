@@ -4122,6 +4122,17 @@ struct frostbolt_t final : public filler_spell_t<frost_mage_spell_t>
     filler_spell_t::init_finished();
   }
 
+  double composite_crit_chance() const override
+  {
+    double c = filler_spell_t::composite_crit_chance();
+
+    // Overflowing Energy's first effect lists Frostfire Bolt too
+    if ( frostfire )
+      c += p()->buffs.overflowing_energy->check() * p()->buffs.overflowing_energy->data().effectN( 1 ).percent();
+
+    return c;
+  }
+
   void do_schedule_travel( action_state_t* s, timespan_t time ) override
   {
     // TODO: Frostfire Bolt seems to always impact the cleave target first, which means
