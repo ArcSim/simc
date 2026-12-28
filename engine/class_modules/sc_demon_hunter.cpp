@@ -7436,8 +7436,13 @@ struct blade_dance_base_t
       m *= 1.0 + dh()->talent.havoc.first_blood->effectN( 1 ).percent();
 
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
+      // 12/28/2026 Blade Dance gets it once more, Death Sweep does not.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
+      {
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+        if ( data().id() == 391378 )
+          m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+      }
 
       return m;
     }
@@ -7499,8 +7504,13 @@ struct blade_dance_base_t
       }
 
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
+      // 12/28/2026 Blade Dance gets it once more, Death Sweep does not.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
+      {
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+        if ( data().id() == 200685 )
+          m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
+      }
 
       return m;
     }
