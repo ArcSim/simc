@@ -304,6 +304,7 @@ struct priest_pet_spell_t : public parse_action_effects_t<spell_t>
     {
       parse_effects( p().o().buffs.voidform, effect_mask_t( true ).disable( 3 ), IGNORE_STACKS );  // Skip E3 for AM
       parse_effects( p().o().buffs.shadowform );
+      parse_effects( p().o().buffs.resonant_energy_damage );
     }
   }
   void apply_debuffs_effects()
@@ -619,14 +620,7 @@ struct shadowfiend_pet_t final : public base_fiend_pet_t
   }
   double insanity_gain() const override
   {
-    if ( o().talents.shared.shadowfiend.enabled() )
-    {
-      return power_leech_insanity;
-    }
-    else
-    {
-      return 0;
-    }
+    return power_leech_insanity;
   }
 };
 
@@ -715,9 +709,6 @@ struct fiend_melee_t : public priest_pet_melee_t
     base_dd_min             = weapon->min_dmg;
     base_dd_max             = weapon->max_dmg;
     attack_power_mod.direct = 1.0;
-    if ( p.o().is_ptr() && p.o().specialization() == PRIEST_SHADOW &&
-         p.fiend_type == base_fiend_pet_t::fiend_type::Shadowfiend )
-      base_dd_multiplier *= 2.5;
   }
 
   base_fiend_pet_t& p()
@@ -764,7 +755,8 @@ struct fiend_melee_t : public priest_pet_melee_t
 
       p().o().trigger_atonement( s, composite_atonement_multiplier( s ) );
 
-      if ( p().o().talents.shared.shadowfiend.enabled() || p().o().talents.shared.mindbender.enabled() )
+      if ( p().o().specialization() == PRIEST_SHADOW || p().o().talents.shared.shadowfiend.enabled() ||
+           p().o().talents.shared.mindbender.enabled() )
       {
         if ( p().o().specialization() == PRIEST_SHADOW )
         {
@@ -1014,11 +1006,6 @@ struct void_lasher_mind_sear_tick_t final : public priest_pet_spell_t
     radius     = data().effectN( 2 ).radius_max();  // base radius is 100yd, actual is stored in effect 2
     affected_by_shadow_weaving = true;
     reduced_aoe_targets        = data().effectN( 3 ).base_value();
-
-    if ( p.o().bugs )
-    {
-      da_multiplier_effects.clear();  // This is in spelldata to scale with things but it does not in game
-    }
   }
 
   void init() override

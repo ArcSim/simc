@@ -181,9 +181,8 @@ struct void_tear_t final : public priest_spell_t
 {
   void_tear_t( priest_t& p ) : priest_spell_t( "void_tear", p, p.dot_spells.void_tear )
   {
-    background                 = true;
-    dot_behavior               = DOT_EXTEND;
-    affected_by_shadow_weaving = true;
+    background   = true;
+    dot_behavior = DOT_EXTEND;
   }
 };
 
@@ -4382,7 +4381,7 @@ void priest_t::spawn_idol_of_cthun( action_state_t* s )
 
   if ( talents.shadow.void_apparitions_1.enabled() )
   {
-    trigger_shadowy_apparitions( procs.shadowy_apparition_cthun, s->target, 1.0, false );
+    trigger_shadowy_apparitions( procs.shadowy_apparition_cthun, s->target, 1.0, true );
   }
 }
 
