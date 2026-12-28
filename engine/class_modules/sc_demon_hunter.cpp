@@ -9847,9 +9847,15 @@ struct voidfall_spending_buff_t : public demon_hunter_buff_t<buff_t>
 
   void decrement( int stacks, double value ) override
   {
+    // expire() triggers Final Hour when the last stack is removed
+    const bool last_stack = stacks == 0 || check() <= stacks;
+
     base_t::decrement( stacks, value );
 
-    dh()->buff.voidfall_final_hour->trigger( stacks );
+    if ( !last_stack || dh()->specialization() != DEMON_HUNTER_DEVOURER )
+    {
+      dh()->buff.voidfall_final_hour->trigger( stacks );
+    }
   }
 
   void expire( timespan_t d ) override
