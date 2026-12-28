@@ -3748,6 +3748,12 @@ struct pet_action_t : public T_ACTION
       m *= 1.0 + o()->buff.storm_elemental->data().effectN( 4 ).percent();
     }
 
+    if ( T_ACTION::data().affected_by( o()->talent.lightning_capacitor->effectN( 1 ) ) &&
+         o()->talent.lightning_capacitor.ok() && o()->buff.lightning_shield->check() )
+    {
+      m *= 1.0 + o()->talent.lightning_capacitor->effectN( 3 ).percent();
+    }
+
     return m;
   }
 
