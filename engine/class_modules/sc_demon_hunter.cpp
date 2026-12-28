@@ -5044,6 +5044,9 @@ struct metamorphosis_t : public mass_acceleration_trigger_t<demon_hunter_spell_t
     {
       background = dual = true;
       aoe               = -1;
+
+      // 12/28/2026 The landing of Metamorphosis does not benefit from chaotic disposition
+      affected_by.chaotic_disposition = false;
     }
   };
 
@@ -5844,6 +5847,8 @@ struct demonsurge_t : public surge_base_t
 {
   demonsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.demonsurge_damage )
   {
+    // 12/28/2026 Demonsurge does not benefit from chaotic disposition
+    affected_by.chaotic_disposition = false;
   }
 
   void execute() override
@@ -8397,6 +8402,8 @@ struct inner_demon_t : public demon_hunter_spell_t
   inner_demon_t( util::string_view name, demon_hunter_t* p )
     : demon_hunter_spell_t( name, p, p->spec.inner_demon_damage )
   {
+    // 12/28/2026 Inner Demon does not benefit from chaotic disposition
+    affected_by.chaotic_disposition = false;
     aoe = -1;
   }
 };
