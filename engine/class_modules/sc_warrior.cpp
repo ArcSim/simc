@@ -3644,6 +3644,7 @@ struct heroic_strike_t : public slam_base_t
     : slam_base_t( name, p, p->spell.heroic_strike )
   {
     background = true;
+    proc_slayers_strike = false;
     from_fervor = true;  // Only Fervor of Battle makes this one
     applies_void_burn = false;
   }
@@ -3686,6 +3687,7 @@ struct slam_t : public slam_base_t
   : slam_base_t( name, p, p->spell.slam )
   {
     background = true;
+    proc_slayers_strike = false;
     applies_void_burn = false;
     std::string heroic_strike_name = "heroic_strike_";
     if ( util::starts_with( name, "slam_") )
@@ -3827,6 +3829,7 @@ struct colossus_smash_t : public warrior_attack_t
     weapon = &( player->main_hand_weapon );
     aoe = -1;
     reduced_aoe_targets = p->talents.arms.colossus_smash->effectN( 3 ).base_value();
+    proc_slayers_strike = true;
   }
 
   void impact( action_state_t* s ) override
