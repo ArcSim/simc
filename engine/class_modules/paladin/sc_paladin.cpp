@@ -1010,9 +1010,11 @@ struct melee_t : public paladin_melee_attack_t
         {
           // Check for BoW procs
           double aow_proc_chance = p()->talents.art_of_war->effectN( 1 ).percent();
-          if ( execute_state->result == RESULT_CRIT )
+          // With Crusading Strikes its own crit counts, the auto attack behind it has none
+          const action_state_t* strike = crusading_strike && crusading_strike->execute_state ? crusading_strike->execute_state : execute_state;
+          if ( strike->result == RESULT_CRIT )
           {
-            aow_proc_chance *= 1.0 + p()->talents.art_of_war->effectN( 2 ).percent();
+            aow_proc_chance += p()->talents.art_of_war->effectN( 2 ).percent();
           }
           if ( rng().roll( aow_proc_chance ) )
           {
