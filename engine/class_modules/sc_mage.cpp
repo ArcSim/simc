@@ -4222,6 +4222,7 @@ struct void_bolt_t final : public frost_mage_spell_t
     frost_mage_spell_t( n, p, p->find_spell( 1329980 ) )
   {
     background = proc = true;
+    affected_by.hand_of_frost = false;
 
     if ( p->sets->has_set_bonus( MAGE_FROST, MID3, B4 ) )
     {
