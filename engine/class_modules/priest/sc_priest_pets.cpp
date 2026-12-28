@@ -304,6 +304,7 @@ struct priest_pet_spell_t : public parse_action_effects_t<spell_t>
     {
       parse_effects( p().o().buffs.voidform, effect_mask_t( true ).disable( 3 ), IGNORE_STACKS );  // Skip E3 for AM
       parse_effects( p().o().buffs.shadowform );
+      parse_effects( p().o().buffs.resonant_energy_damage );
     }
   }
   void apply_debuffs_effects()
