@@ -2970,6 +2970,20 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
     target_filter_callback = secondary_targets_only();
   }
 
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
+
+    // The enemy hit by the original attack counts towards the limit, too
+    if ( s->n_targets + 1 > reduced_aoe_targets )
+    {
+      const double cap = sim->max_aoe_enemies;
+      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
+    }
+
+    return m;
+  }
+
   void init() override
   {
     hunter_pet_attack_t::init();
@@ -2983,6 +2997,20 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
 
 struct kill_cleave_t: public hunter_pet_attack_t<hunter_pet_t>
 {
+  double composite_aoe_multiplier( const action_state_t* s ) const override
+  {
+    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
+
+    // The enemy hit by the original attack counts towards the limit, too
+    if ( s->n_targets + 1 > reduced_aoe_targets )
+    {
+      const double cap = sim->max_aoe_enemies;
+      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
+    }
+
+    return m;
+  }
+
   kill_cleave_t( hunter_pet_t* p ) : hunter_pet_attack_t( "kill_cleave", p, p->find_spell( 389448 ) )
   {
     background = true;
