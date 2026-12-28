@@ -1298,11 +1298,8 @@ void warlock_t::parse_player_effects()
   {
     if ( sim->dbc->wowv() >= wowv_t( 12, 2, 0 ) )
     {
-      // NOTE: 2026-12-08 The damage bonus from Mystic Vulnerability applied by Wither scales with the number of stacks (bug)
-      if ( bugs )
-        parse_target_effects( d_fn( &warlock_td_t::dots_t::wither ), hero.wither_dot, effect_mask_t( false ).enable( 4, 5 ) ); // 445474
-      else
-        parse_target_effects( d_fn( &warlock_td_t::dots_t::wither, false ), hero.wither_dot, effect_mask_t( false ).enable( 4, 5 ) ); // 445474
+      // Mystic Vulnerability counts Wither once, no matter how many stacks it has
+      parse_target_effects( d_fn( &warlock_td_t::dots_t::wither, false ), hero.wither_dot, effect_mask_t( false ).enable( 4, 5 ) ); // 445474
     }
   }
 
