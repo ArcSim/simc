@@ -4481,10 +4481,19 @@ struct execute_arms_t : public warrior_attack_t
 
   void execute() override
   {
+    const int sudden_death_charges = p()->buff.sudden_death->check();
+
     warrior_attack_t::execute();
 
     trigger_attack->cost_rage = last_resource_cost;
     trigger_attack->execute();
+
+    if ( p()->specialization() == WARRIOR_ARMS && sudden_death_charges > 1 )
+    {
+      double rage = data().cost( POWER_RAGE );
+      p()->resource_gain( RESOURCE_RAGE, rage, p()->gain.execute_refund );
+      p()->resource_loss( RESOURCE_RAGE, rage * p()->talents.arms.critical_thinking->effectN( 2 ).percent() );
+    }
 
     if ( p()->sets->has_set_bonus( WARRIOR_PROTECTION, MID3, B2 ) && p()->active.void_eruption )
     {
