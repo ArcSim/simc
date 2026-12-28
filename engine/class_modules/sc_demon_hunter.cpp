@@ -7527,6 +7527,15 @@ struct blade_dance_base_t
     {
       double m = demon_hunter_attack_t::composite_da_multiplier( s );
 
+      // First Blood's primary target counts towards the reduced damage
+      if ( dh()->talent.havoc.first_blood->ok() && s->n_targets + 1 > reduced_aoe_targets )
+      {
+        const double cap = dh()->sim->max_aoe_enemies;
+        m *= std::sqrt( reduced_aoe_targets / std::min( cap, s->n_targets + 1.0 ) );
+        if ( s->n_targets > reduced_aoe_targets )
+          m /= std::sqrt( reduced_aoe_targets / std::min( cap, as<double>( s->n_targets ) ) );
+      }
+
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
