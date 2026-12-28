@@ -6750,9 +6750,8 @@ struct void_ray_t
 
     double shattered_souls_chance( action_state_t* s ) override
     {
-      double m = base_t::shattered_souls_chance( s );
-
-      m *= 1.0 + dh()->talent.devourer.waste_not->effectN( 1 ).percent();
+      // 12/28/2026 Waste Not does not apply to the additional 1%
+      double m = shattered_souls_base_chance * ( 1.0 + dh()->talent.devourer.waste_not->effectN( 1 ).percent() ) + 0.01;
 
       m /= s->n_targets;
 
