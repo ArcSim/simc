@@ -239,6 +239,7 @@ struct execution_sentence_t : public paladin_melee_attack_t
       paladin_melee_attack_t( "execution_sentence_init", p, p->find_spell( 1260251 ) )
     {
       aoe = -1;
+      reduced_aoe_targets = 5;
       dual = background = true;
     }
 
