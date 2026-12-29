@@ -1756,6 +1756,7 @@ public:
     // Unholy
     accumulated_rng_t* sudden_doom;
     accumulated_rng_t* forbidden_knowledge;
+    accumulated_rng_t* vampiric_strike;
   } pseudo_random;
 
   // Pets and Guardians
@@ -14088,7 +14089,13 @@ void death_knight_t::trigger_vampiric_strike_proc( player_t* target )
   if ( buffs.bloodsoaked_ground->up() )
     chance += talent.sanlayn.bloodsoaked_ground->effectN( 2 ).percent();
 
-  if ( rng().roll( chance ) )
+  bool success;
+  if ( specialization() == DEATH_KNIGHT_UNHOLY && chance == talent.sanlayn.vampiric_strike->effectN( 1 ).percent() )
+    success = pseudo_random.vampiric_strike->trigger();
+  else
+    success = rng().roll( chance );
+
+  if ( success )
   {
     if ( buffs.vampiric_strike->check() )
     {
@@ -15102,6 +15109,9 @@ void death_knight_t::init_rng()
       "sudden_doom", prd::find_constant( talent.unholy.sudden_doom->effectN( 2 ).percent() *
                                          ( 1.0 + talent.unholy.harbinger_of_doom->effectN( 2 ).percent() ) *
                                          ( 1.0 + talent.unholy.ebon_fever->effectN( 1 ).percent() ) ) );
+
+  pseudo_random.vampiric_strike =
+      get_accumulated_rng( "vampiric_strike", prd::find_constant( 0.35 ) );  // 35% on average, not in data.
 
   pseudo_random.forbidden_knowledge = get_accumulated_rng(
       "forbidden_knowledge", prd::find_constant( talent.unholy.forbidden_knowledge_3->effectN( 3 ).percent() ) );
