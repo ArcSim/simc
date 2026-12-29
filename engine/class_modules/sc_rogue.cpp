@@ -12119,7 +12119,16 @@ void rogue_t::init_special_effects()
         if ( rogue->bugs && s->action->special && spell->id() == rogue->spec.caustic_spatter_damage->id() )
           return;
 
-        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, multiplier, false, false, debuff->player );
+        double m = multiplier;
+        if ( rogue->specialization() == ROGUE_SUBTLETY && s->action->data().ok() )
+        {
+          // Singular Focus is on the Lingering Darkness whitelist, a Shadow hit already has it
+          const school_e own_school = rogue->dbc->spell( s->action->data().id() )->get_school_type();
+          if ( own_school == SCHOOL_SHADOW && rogue->buffs.lingering_darkness->check() )
+            m /= rogue->buffs.lingering_darkness->stack_value_direct();
+        }
+
+        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, m, false, false, debuff->player );
       }
     };
 
