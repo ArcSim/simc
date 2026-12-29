@@ -422,6 +422,7 @@ public:
     accumulated_rng_t* augury_abounds;
     accumulated_rng_t* clearcasting;
     accumulated_rng_t* clearcasting_illuminated_thoughts;
+    accumulated_rng_t* frostfire_empowerment;
     accumulated_rng_t* overpowered_missiles;
     accumulated_rng_t* pyrocosm;
     accumulated_rng_t* pyromaniac;
@@ -1894,8 +1895,14 @@ public:
       }
     }
 
-    if ( triggers.frostfire_empowerment && rng().roll( p()->talents.frostfire_empowerment->effectN( 3 ).percent() ) )
-      make_event( *sim, [ this ] { p()->buffs.frostfire_empowerment->trigger(); } );
+    if ( triggers.frostfire_empowerment )
+    {
+      bool success = p()->specialization() == MAGE_FROST
+        ? p()->accumulated_rng.frostfire_empowerment->trigger() != 0
+        : rng().roll( p()->talents.frostfire_empowerment->effectN( 3 ).percent() );
+      if ( success )
+        make_event( *sim, [ this ] { p()->buffs.frostfire_empowerment->trigger(); } );
+    }
 
     if ( triggers.mana_cascade && p()->specialization() == MAGE_ARCANE )
       p()->buffs.mana_cascade->trigger();
@@ -6879,6 +6886,10 @@ void mage_t::init_rng()
   // If Blizz uses this sort of RNG elsewhere, it might be worth adding to the core
   auto rr_chance = [] ( double c, unsigned i, action_state_t* ) { return 0.2 + ( i - 1 ) * c; };
   accumulated_rng.rapid_refreezing = get_accumulated_rng( "rapid_refreezing", 0.020116149192034555, 0, rr_chance );
+
+  // The same rule as Augury Abounds. Only measured on Frost.
+  double ffe_chance = specialization() == MAGE_FROST ? talents.frostfire_empowerment->effectN( 3 ).percent() : 0.0;
+  accumulated_rng.frostfire_empowerment = get_accumulated_rng( "frostfire_empowerment", ffe_chance > 0.0 ? prd::find_constant( ffe_chance, 21 ) : 0.0, 21 );
 
   accumulated_rng.void_bolt = get_accumulated_rng(
     "void_bolt", sets->has_set_bonus( MAGE_FROST, MID3, B2 ) ? prd::find_constant( 0.4 ) : 0.0 );
