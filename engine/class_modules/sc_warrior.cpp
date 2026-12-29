@@ -4104,6 +4104,8 @@ struct thunder_blast_t : public warrior_attack_t
   {
     parse_options( options_str );
     aoe       = -1;
+    if ( p->specialization() == WARRIOR_FURY )
+      reduced_aoe_targets = data().effectN( 5 ).base_value();
     may_dodge = may_parry = may_block = false;
 
     // Shared cooldown with thunder clap
@@ -4243,6 +4245,8 @@ struct thunder_clap_t : public warrior_attack_t
   {
     parse_options( options_str );
     aoe       = -1;
+    if ( p->specialization() == WARRIOR_FURY )
+      reduced_aoe_targets = data().effectN( 5 ).base_value();
     may_dodge = may_parry = may_block = false;
 
     cooldown = p->cooldown.thunder_clap;
