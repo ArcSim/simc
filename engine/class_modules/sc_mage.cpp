@@ -422,6 +422,7 @@ public:
     accumulated_rng_t* augury_abounds;
     accumulated_rng_t* clearcasting;
     accumulated_rng_t* clearcasting_illuminated_thoughts;
+    accumulated_rng_t* overpowered_missiles;
     accumulated_rng_t* pyrocosm;
     accumulated_rng_t* pyromaniac;
     accumulated_rng_t* rapid_refreezing;
@@ -6848,6 +6849,10 @@ void mage_t::init_rng()
   double pyrocosm_chance = talents.pyrocosm->effectN( specialization() == MAGE_FIRE ? 2 : 1 ).percent();
   accumulated_rng.pyrocosm = get_accumulated_rng( "pyrocosm", pyrocosm_chance > 0.0 ? prd::find_constant( pyrocosm_chance ) : 0.0 );
 
+  // 25% per Clearcasting on average, the chance rises with every Clearcasting since the last proc
+  double op_chance = talents.overpowered_missiles->effectN( 1 ).percent();
+  accumulated_rng.overpowered_missiles = get_accumulated_rng( "overpowered_missiles", op_chance > 0.0 ? prd::find_constant( op_chance ) : 0.0 );
+
   double cc_chance = spec.clearcasting->effectN( 2 ).percent();
   unsigned cc_constant_cap = bugs ? 13 : options.clearcasting_blp_threshold;
   // TODO: There is no longer a cap on the BLP but the constant still assumes a BLP cap is present
@@ -7690,13 +7695,14 @@ bool mage_t::trigger_clearcasting( proc_t* source, double chance, bool allow_pre
     source->occur();
     procs.clearcasting_applied->occur();
 
-    if ( rng().roll( talents.overpowered_missiles->effectN( 1 ).percent() ) )
+    if ( accumulated_rng.overpowered_missiles->trigger() )
     {
       // If Overpowered Missiles triggers during AM channel, the buff application
       // is delayed until the channel ends (or is refreshed).
       // TODO: Should we use the delay param here?
       // TODO: The proc is also banked if you already had a CC stack before, likely a bug
-      if ( ( channeling && channeling->id == 5143 ) || ( bugs && had_clearcasting && chance < 1.0 ) )
+      // The random Clearcasting does this. It is triggered with a chance of 1.0 and without a prediction.
+      if ( ( channeling && channeling->id == 5143 ) || ( bugs && had_clearcasting && ( chance < 1.0 || !allow_predict ) ) )
         state.trigger_overpowered_missiles = true;
       else
         buffs.overpowered_missiles->trigger();
