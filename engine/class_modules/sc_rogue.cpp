@@ -4458,7 +4458,10 @@ struct envenom_t : public rogue_attack_t
     if ( p()->talent.fatebound.overflowing_purse->ok() )
     {
       unsigned int num_coins = as<int>( p()->talent.fatebound.overflowing_purse->effectN( 1 ).base_value() );
-      if ( p()->rng().roll( p()->talent.fatebound.overflowing_purse->effectN( 3 ).percent() ) )
+      // The Envenom right after a proc can not give another one, the others make up for it
+      const double purse_chance = p()->talent.fatebound.overflowing_purse->effectN( 3 ).percent();
+      if ( p()->get_accumulated_rng( "overflowing_purse", prd::find_constant( 1.0 / ( 1.0 / purse_chance - 1.0 ) ), 0,
+                                     []( double c, unsigned n, action_state_t* ) { return c * ( n - 1 ); } )->trigger() )
       {
         for ( unsigned i = 1; i < num_coins; i++ )
         {
