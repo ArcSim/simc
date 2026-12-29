@@ -4682,6 +4682,19 @@ struct black_arrow_base_t : public kill_shot_base_t
       }
     }
 
+    // The main target takes no damage from this but counts for the limit
+    double composite_aoe_multiplier( const action_state_t* s ) const override
+    {
+      double m = hunter_ranged_attack_t::composite_aoe_multiplier( s );
+
+      double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
+      double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
+      if ( all > reduced_aoe_targets )
+        m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
+
+      return m;
+    }
+
     void impact( action_state_t* s ) override
     {
       hunter_ranged_attack_t::impact( s );
@@ -6130,6 +6143,19 @@ struct explosive_shot_base_t : public hunter_ranged_attack_t
 
       // 2026-17-07: Salvo can trigger this action without the base (212431) being talented, so grab it here unconditionally.
       reduced_aoe_targets = p->find_spell( 212431 )->effectN( 2 ).base_value();
+    }
+
+    // The main target takes no damage from this but counts for the limit
+    double composite_aoe_multiplier( const action_state_t* s ) const override
+    {
+      double m = hunter_ranged_attack_t::composite_aoe_multiplier( s );
+
+      double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
+      double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
+      if ( all > reduced_aoe_targets )
+        m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
+
+      return m;
     }
   };
 
