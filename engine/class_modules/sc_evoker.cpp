@@ -7739,6 +7739,7 @@ struct unbound_flame_t : public evoker_spell_t
       dual                = true;
       aoe                 = -1;
       reduced_aoe_targets = 5;
+      full_amount_targets = 1;
       base_crit           = 1;
     }
 
@@ -7810,8 +7811,8 @@ struct unbound_flame_t : public evoker_spell_t
     auto new_state    = damage->cast_state( damage->get_state() );
     new_state->target = s->target;
     damage->target    = s->target;
-    damage->snapshot_state( new_state, damage->amount_type( new_state ) );
     new_state->iridescence = cast_state( s )->iridescence;
+    damage->snapshot_state( new_state, damage->amount_type( new_state ) );
     damage->schedule_execute( new_state );
   }
 
