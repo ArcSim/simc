@@ -4777,7 +4777,7 @@ struct black_arrow_t final : public black_arrow_base_t
       background = dual = true;
       impact_action = dot;
 
-      if ( p->talents.bleak_powder.ok() )
+      if ( p->talents.bleak_powder.ok() && p->specialization() == HUNTER_BEAST_MASTERY )
         bleak_powder = p->get_background_action<bleak_powder_t>( "bleak_powder" );
     }
 
@@ -6904,10 +6904,13 @@ struct kill_command_t: public hunter_spell_t
       for ( auto pet : p()->pets.dark_hound.active_pets() )
         pet->actions.shadow_thrash->execute();
 
-    const bool summons_wyvern = p()->buffs.howl_of_the_pack_leader_wyvern->check();
+    // Measured for Beast Mastery, Survival keeps the old rules
+    const bool beast_mastery = p()->specialization() == HUNTER_BEAST_MASTERY;
+
+    const bool summons_wyvern = beast_mastery && p()->buffs.howl_of_the_pack_leader_wyvern->check();
 
     // The Kill Command that starts the 30 sec does not shorten them
-    const bool howl_running = p()->buffs.howl_of_the_pack_leader_cooldown->check();
+    const bool howl_running = !beast_mastery || p()->buffs.howl_of_the_pack_leader_cooldown->check();
 
     p()->consume_howl_of_the_pack_leader( target );
 
@@ -6929,7 +6932,7 @@ struct kill_command_t: public hunter_spell_t
 
     p()->cooldowns.wildfire_bomb->adjust( -p()->talents.wildfire_infusion->effectN( 1 ).time_value() );
 
-    if ( howl_running && p()->cooldowns.dire_summons->up() )
+    if ( howl_running && ( !beast_mastery || p()->cooldowns.dire_summons->up() ) )
     {
       p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
       p()->cooldowns.dire_summons->start();
