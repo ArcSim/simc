@@ -1442,12 +1442,18 @@ void judgment_base_t::execute()
     }
   }
 
-  if ( p()->buffs.herald_of_the_sun.blessing_of_anshe->up() )
+  if ( p()->specialization() != PALADIN_RETRIBUTION && p()->buffs.herald_of_the_sun.blessing_of_anshe->up() )
     p()->buffs.herald_of_the_sun.blessing_of_anshe->expire();
 }
 void judgment_base_t::impact(action_state_t* s)
 {
   paladin_melee_attack_t::impact( s );
+  // Retribution: every hit that lands consumes one stack of Blessing of An'she
+  if ( result_is_hit( s->result ) && p()->specialization() == PALADIN_RETRIBUTION &&
+       p()->buffs.herald_of_the_sun.blessing_of_anshe->check() )
+  {
+    p()->buffs.herald_of_the_sun.blessing_of_anshe->decrement();
+  }
   if ( result_is_hit( s->result ) && p()->talents.greater_judgment->ok() )
   {
     p()->trigger_greater_judgment( td( s->target ) );
@@ -1890,10 +1896,22 @@ struct divine_toll_t : public paladin_spell_t
     {
       if (p()->specialization() == PALADIN_RETRIBUTION )
       {
+        action_t* hammer = judgment;
         if ( p()->buffs.hammer_of_wrath->up() )
-          how->execute_on_target( s->target );
+          hammer = how;
+
+        // The hammers leave about 60 ms apart, those in the air keep Blessing of An'she
+        if ( p()->talents.herald_of_the_sun.blessing_of_anshe->ok() && s->chain_target > 0 )
+        {
+          make_event( *sim, 60_ms * s->chain_target, [ hammer, t = s->target ] {
+            if ( !t->is_sleeping() )
+              hammer->execute_on_target( t );
+          } );
+        }
         else
-          judgment->execute_on_target( s->target );
+        {
+          hammer->execute_on_target( s->target );
+        }
       }
       else
       {
@@ -3956,7 +3974,11 @@ void paladin_t::apply_action_effects( action_t* a ) {
   // TODO: add in Divine Purpose - logic here is going to be complex
 
   // Hero talents
-  action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
+  // Retribution loses a stack when a hit lands, see judgment_base_t::impact
+  if ( specialization() == PALADIN_RETRIBUTION )
+    action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe );
+  else
+    action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
   action->parse_effects( buffs.templar.sanctification );
   action->parse_effects( buffs.herald_of_the_sun.born_in_sunlight );
 
