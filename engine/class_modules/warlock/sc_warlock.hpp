@@ -9,6 +9,14 @@
 namespace warlock
 {
 
+enum wild_magic_enhanced_e
+{
+  WILD_MAGIC_CHAOS_BOLT,
+  WILD_MAGIC_RAIN_OF_FIRE,
+  WILD_MAGIC_SHADOWBURN,
+  WILD_MAGIC_SOUL_FIRE
+};
+
 enum dimensional_rift_pet_e
 {
   DR_PET_SHADOWY_TEAR,
@@ -1056,6 +1064,7 @@ public:
     shuffled_rng_t* rain_of_chaos;
     shuffled_rng_t* demonic_knowledge;
     std::unique_ptr<shuffled_bag_rng_t<dimensional_rift_pet_e>> dimensional_rift_summon;
+    std::unique_ptr<shuffled_bag_rng_t<wild_magic_enhanced_e>> wild_magic;
   } deck_rng;
 
   struct rppm_rng_t

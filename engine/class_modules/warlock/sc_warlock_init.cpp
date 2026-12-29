@@ -1520,6 +1520,18 @@ namespace warlock
       }
     }
 
+    if ( tier.wl_destruction_12_2_class_set_4pc->ok() )
+    {
+      // One deck of nine cards for both enhanced spells, kept over the casts
+      deck_rng.wild_magic = std::make_unique<shuffled_bag_rng_t<wild_magic_enhanced_e>>(
+          std::vector<wild_magic_enhanced_e>{
+              WILD_MAGIC_CHAOS_BOLT, WILD_MAGIC_CHAOS_BOLT, WILD_MAGIC_CHAOS_BOLT,
+              WILD_MAGIC_RAIN_OF_FIRE, WILD_MAGIC_RAIN_OF_FIRE,
+              WILD_MAGIC_SHADOWBURN, WILD_MAGIC_SHADOWBURN, WILD_MAGIC_SHADOWBURN,
+              WILD_MAGIC_SOUL_FIRE },
+          this );
+    }
+
     if ( talents.demonfire_infusion.ok() )
     {
       // Uniform sources use twice the spell-data chance as their maximum so their mean increment matches that chance
@@ -1923,6 +1935,9 @@ namespace warlock
 
     if ( deck_rng.dimensional_rift_summon )
       deck_rng.dimensional_rift_summon->reset();
+
+    if ( deck_rng.wild_magic )
+      deck_rng.wild_magic->reset();
 
     warlock_pet_list.active = nullptr;
     havoc_target = nullptr;
