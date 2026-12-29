@@ -3654,6 +3654,8 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
       base_ap_from_ap *= 1.0 + dk()->talent.rider.unholy_armaments->effectN( 5 ).percent();
     }
 
+    army_ap_from_ap = base_ap_from_ap * 1.4;
+
     if ( name_str == "army_ghoul" )
     {
       base_ap_from_ap *= 1.4;
@@ -3694,6 +3696,9 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
       dk()->sample_data.lesser_ghoul_duration->add( duration.total_seconds() );
 
     dk()->lesser_ghouls_summoned++;
+
+    // A ghoul that was part of an army comes back with its own size
+    owner_coeff.ap_from_ap = base_ap_from_ap;
 
     base_ghoul_pet_t::arise();
 
@@ -3808,6 +3813,22 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
   void set_ap_multiplier( double multiplier )
   {
     owner_coeff.ap_from_ap = base_ap_from_ap * multiplier;
+    // It has this size from its first hit on, not from the next stat update
+    update_stats();
+  }
+
+  // Army of the Dead empowers the ghouls that are out: attack power, orders and a new duration
+  bool join_army( timespan_t army_duration )
+  {
+    // One that was called by Putrefy is about to explode and does not count
+    if ( putrefied )
+      return false;
+
+    owner_coeff.ap_from_ap = army_ap_from_ap;
+    update_stats();
+    set_pet_type( PET_ARMY_GHOUL );
+    adjust_duration( army_duration - expiration->remains() );
+    return true;
   }
 
   void set_pet_type( pet_e type )
@@ -3869,6 +3890,7 @@ private:
 
 public:
   double base_ap_from_ap;
+  double army_ap_from_ap;
 };
 
 // ==========================================================================
@@ -9071,18 +9093,11 @@ struct army_of_the_dead_t final : public death_knight_summon_spell_t
 
     if ( p()->in_combat )
     {
-      // Due to having a lower AP coefficient, we need to dismiss active ghouls, and resummon as army ghouls.
-      if ( !p()->bugs )
+      // Active ghouls join the army, only the missing ones are summoned
+      for ( auto& ghoul : p()->active_lesser_ghouls )
       {
-        for ( auto& ghoul : p()->active_lesser_ghouls )
-          ghoul->dismiss( false );
-      }
-      // But they are bugged at the moment, so they just dont get armys attack power increase.
-      if ( p()->bugs )
-      {
-        n_ghoul = as<int>( p()->active_lesser_ghouls.size() );
-        for ( auto& ghoul : p()->active_lesser_ghouls )
-          ghoul->adjust_duration( summon_duration );
+        if ( ghoul->join_army( summon_duration ) )
+          n_ghoul++;
       }
     }
 
