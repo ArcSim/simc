@@ -4982,32 +4982,6 @@ struct shred_t final : public trigger_panthers_guile_t<
   }
 };
 
-// Swipe (Cat) ====================================================================
-struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
-                                  trigger_wildpower_surge_t<DRUID_FERAL,
-                                  cp_generator_t>>
-{
-  DRUID_ABILITY( swipe_cat_t, base_t, "swipe_cat", p->apply_override( p->talent.swipe, p->spec.cat_form_override ) )
-  {
-    aoe = -1;
-    reduced_aoe_targets = data().effectN( 4 ).base_value();
-
-    if ( p->talent.merciless_claws.ok() )
-      bleed_mul = p->talent.merciless_claws->effectN( 1 ).percent();
-
-    if ( p->specialization() == DRUID_FERAL )
-      name_str_reporting = "swipe";
-    else
-      name_str_reporting = "Cat";
-  }
-
-  bool ready() override
-  {
-    // becomes Void Slash while there is a charge
-    return !p()->buff.void_slash->check() && base_t::ready();
-  }
-};
-
 // Void Slash (mid3 2pc) =====================================================
 struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
                                    trigger_wildpower_surge_t<DRUID_FERAL,
@@ -5048,6 +5022,51 @@ struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
 
     p()->buff.void_slash->decrement();
     shadow->execute_on_target( target );
+  }
+};
+
+// Swipe (Cat) ====================================================================
+struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
+                                  trigger_wildpower_surge_t<DRUID_FERAL,
+                                  cp_generator_t>>
+{
+  void_slash_t* void_slash = nullptr;
+
+  DRUID_ABILITY( swipe_cat_t, base_t, "swipe_cat", p->apply_override( p->talent.swipe, p->spec.cat_form_override ) )
+  {
+    if ( !p->buff.void_slash->is_fallback )
+      void_slash = p->get_secondary_action<void_slash_t, false>( "void_slash" );
+
+    aoe = -1;
+    reduced_aoe_targets = data().effectN( 4 ).base_value();
+
+    if ( p->talent.merciless_claws.ok() )
+      bleed_mul = p->talent.merciless_claws->effectN( 1 ).percent();
+
+    if ( p->specialization() == DRUID_FERAL )
+      name_str_reporting = "swipe";
+    else
+      name_str_reporting = "Cat";
+  }
+
+  bool ready() override
+  {
+    // becomes Void Slash while there is a charge
+    if ( void_slash && p()->buff.void_slash->check() )
+      return void_slash->ready();
+
+    return base_t::ready();
+  }
+
+  void execute() override
+  {
+    if ( void_slash && p()->buff.void_slash->check() )
+    {
+      void_slash->execute_on_target( target );
+      return;
+    }
+
+    base_t::execute();
   }
 };
 
