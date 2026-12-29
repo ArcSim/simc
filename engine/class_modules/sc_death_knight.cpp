@@ -14562,8 +14562,11 @@ void death_knight_t::create_actions()
       if ( sets->has_set_bonus( DEATH_KNIGHT_UNHOLY, MID3, B4 ) )
       {
         background_actions.soul_reaper_pulse = get_action<soul_reapers_scar_t>( "soul_reapers_scar", this );
-        background_actions.putrefy_sr_aoe    = new putrefy_sr_aoe_t( "putrefy_aoe", this );
-        background_actions.putrefy_sr_st     = new putrefy_sr_st_t( "putrefy_st", this );
+      }
+      if ( sets->has_set_bonus( DEATH_KNIGHT_UNHOLY, MID3, B2 ) )
+      {
+        background_actions.putrefy_sr_aoe = new putrefy_sr_aoe_t( "putrefy_aoe", this );
+        background_actions.putrefy_sr_st  = new putrefy_sr_st_t( "putrefy_st", this );
       }
     }
   }
