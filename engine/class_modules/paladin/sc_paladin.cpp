@@ -2107,6 +2107,20 @@ struct hammer_of_light_data_t
   double divine_purpose_mult;
 };
 
+// Hammer of Light brings Greater Judgment's bonus (197277) itself to an enemy that does not have that debuff.
+// The Season 3 2pc puts Corrupted Judgment (1326253) on enemies instead, so with it the bonus is always there.
+static double hammer_of_light_judgment_multiplier( const paladin_t* p, const paladin_td_t* td )
+{
+  if ( p->specialization() != PALADIN_RETRIBUTION || !p->talents.greater_judgment->ok() ||
+       !p->talents.templar.undisputed_ruling->ok() )
+    return 1.0;
+
+  if ( !p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && td->debuff.judgment->check() )
+    return 1.0;
+
+  return 1.0 + p->spells.greater_judgment_debuff->effectN( 1 ).percent();
+}
+
 struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 {
   using state_t = paladin_action_state_t<hammer_of_light_data_t>;
@@ -2119,8 +2133,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       background = true;
 
       is_hammer_of_light_cleave         = true;
-      if ( p->specialization() == PALADIN_RETRIBUTION )
-        base_multiplier *= 1.22;  // measured on build 71601, not in the spell data
       aoe                        = as<int>( p->spells.templar.hammer_of_light_driver->effectN( 2 ).base_value() );
       doesnt_consume_dp          = true;   // The driver consumes DP
       affected_by.divine_purpose = false;  // We handle this manually
@@ -2129,9 +2141,26 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       target_filter_callback     = secondary_targets_only();
     }
 
+    double composite_target_multiplier( player_t* t ) const override
+    {
+      double m = holy_power_consumer_t::composite_target_multiplier( t );
+      m *= hammer_of_light_judgment_multiplier( p(), td( t ) );
+      return m;
+    }
+
     action_state_t* new_state() override
     {
       return new state_t( this, target );
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      // Undisputed Ruling's Judgment arrives with the hit, it does not increase the damage of that hit
+      if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
+           p()->talents.greater_judgment->ok() && result_is_hit( s->result ) )
+        p()->trigger_greater_judgment( td( s->target ) );
+
+      holy_power_consumer_t::impact( s );
     }
 
     double composite_da_multiplier( const action_state_t* s ) const override
@@ -2144,15 +2173,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
     void execute() override
     {
-      if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-           p()->talents.greater_judgment->ok() )
-      {
-        auto tl = target_list();
-        for ( size_t i = 0; i < std::min( as<size_t>( n_targets() ), tl.size() ); i++ )
-        {
-          p()->trigger_greater_judgment( td( tl[ i ] ) );
-        }
-      }
       snapshot_state( pre_execute_state, amount_type( pre_execute_state ) );
       holy_power_consumer_t::execute();
       if ( p()->talents.templar.shake_the_heavens->ok() )
@@ -2179,8 +2199,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
   {
     parse_options( options_str );
     is_hammer_of_light_main = true;
-    if ( p->specialization() == PALADIN_RETRIBUTION )
-      base_multiplier *= 1.22;  // measured on build 71601, not in the spell data
     is_hammer_of_light_cleave        = true;
     cleave_hammer             = new hammer_of_light_cleave_t( p, options_str );
     background                = !p->templar();
@@ -2195,6 +2213,13 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
     doesnt_consume_dp = false;
     hol_cost          = p->specialization() == PALADIN_RETRIBUTION ? ret_cost : prot_cost;
+  }
+
+  double composite_target_multiplier( player_t* t ) const override
+  {
+    double m = holy_power_consumer_t::composite_target_multiplier( t );
+    m *= hammer_of_light_judgment_multiplier( p(), td( t ) );
+    return m;
   }
 
   action_state_t* new_state() override
@@ -2227,13 +2252,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
    void execute() override
    {
-     if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-          p()->talents.greater_judgment->ok() )
-     {
-       auto tl = target_list();
-       if ( tl.size() )
-        p()->trigger_greater_judgment( td( tl[ 0 ] ) );
-     }
      holy_power_consumer_t<paladin_melee_attack_t>::execute();
      auto state    = static_cast<state_t*>( cleave_hammer->get_state() );
      state->target = execute_state->target;
@@ -2285,6 +2303,11 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
    }
    void impact( action_state_t* s ) override
    {
+     // Undisputed Ruling's Judgment arrives with the hit, it does not increase the damage of that hit
+     if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
+          p()->talents.greater_judgment->ok() && result_is_hit( s->result ) )
+       p()->trigger_greater_judgment( td( s->target ) );
+
      holy_power_consumer_t<paladin_melee_attack_t>::impact( s );
 
      if ( p()->talents.templar.undisputed_ruling->ok() )

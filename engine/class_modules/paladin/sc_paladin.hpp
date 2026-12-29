@@ -420,6 +420,7 @@ public:
     const spell_data_t* divine_power;
     const spell_data_t* divine_purpose_buff;
     const spell_data_t* judgment_debuff;
+    const spell_data_t* greater_judgment_debuff;
     const spell_data_t* sanctify;
     const spell_data_t* consecration;
     const spell_data_t* seal_of_reprisal;

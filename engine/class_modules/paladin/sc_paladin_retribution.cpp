@@ -1304,6 +1304,7 @@ void paladin_t::init_spells_retribution()
     spec.judgment_4 = find_specialization_spell( 231663 );
     spec.improved_crusader_strike = find_specialization_spell( 383254 );
 
+    spells.greater_judgment_debuff = find_spell( 197277 );
     if (sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ))
       spells.judgment_debuff = find_spell( 1326253 );
     else
