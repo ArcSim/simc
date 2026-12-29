@@ -264,6 +264,10 @@ public:
   // Venomous Wounds energy refund overflow
   double venomous_wounds_accumulator;
 
+  // Poison Bomb deck
+  int poison_bomb_cards;
+  int poison_bombs_left;
+
   // Deadly Pursuit CDR list
   std::vector<cooldown_t*> deadly_pursuit_cooldowns;
 
@@ -1166,6 +1170,8 @@ public:
     rogue_ready_trigger_threshold( 25 ),
     waiting_for_stance_delay_ready_event( false ),
     venomous_wounds_accumulator( 0 ),
+    poison_bomb_cards( 0 ),
+    poison_bombs_left( 0 ),
     shadow_techniques_counter( 0 ),
     deathstalkers_mark_debuff( nullptr ),
     auto_attack( nullptr ), melee_main_hand( nullptr ), melee_off_hand( nullptr ),
@@ -8406,10 +8412,24 @@ void actions::rogue_action_t<Base>::trigger_poison_bomb( const action_state_t* s
 
   // They put 25 as value in spell data and divide it by 10 later, it's due to the int restriction.
   const auto rs = cast_state( state );
+  // 2 bombs in every 40 combo points. An Envenom takes one bomb at most, a second one goes back into the deck.
   bool bomb = false;
-  auto deck = p()->get_shuffled_rng( "poison_bomb", 2, 40 );
   for ( int i = 0; i < as<int>( rs->get_combo_points() ); i++ )
-    bomb = deck->trigger() || bomb;
+  {
+    if ( p()->poison_bomb_cards == 0 )
+    {
+      p()->poison_bomb_cards = 40;
+      p()->poison_bombs_left = 2;
+    }
+
+    if ( !bomb && p()->rng().roll( p()->poison_bombs_left / static_cast<double>( p()->poison_bomb_cards ) ) )
+    {
+      bomb = true;
+      p()->poison_bombs_left--;
+    }
+
+    p()->poison_bomb_cards--;
+  }
 
   if ( bomb )
   {
@@ -11191,10 +11211,6 @@ void rogue_t::init_gains()
 
 void rogue_t::init_procs()
 {
-  // The deck has to exist before the fight
-  if ( talent.assassination.poison_bomb->ok() )
-    get_shuffled_rng( "poison_bomb", 2, 40 );
-
   player_t::init_procs();
 
   // Roll the Bones Procs, two loops for display purposes in the HTML report
@@ -12162,6 +12178,8 @@ void rogue_t::reset()
   waiting_for_stance_delay_ready_event = false;
 
   venomous_wounds_accumulator = 0;
+
+  poison_bomb_cards = 0;
 
   if( options.initial_shadow_techniques >= 0 )
     shadow_techniques_counter = options.initial_shadow_techniques;
