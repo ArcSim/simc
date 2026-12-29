@@ -5607,7 +5607,7 @@ struct aimed_shot_t : public aimed_shot_base_t
   };
 
   struct {
-    double chance = 0;
+    accumulated_rng_t* rng = nullptr;
     proc_t* proc;
   } surging_shots;
 
@@ -5639,7 +5639,7 @@ struct aimed_shot_t : public aimed_shot_base_t
 
     if ( p->talents.surging_shots.ok() )
     {
-      surging_shots.chance = p->talents.surging_shots->effectN( 3 ).percent();
+      surging_shots.rng = p->get_accumulated_rng( "surging_shots", prd::find_constant( p->talents.surging_shots->effectN( 3 ).percent() ) );
       surging_shots.proc = p->get_proc( "Surging Shots Rapid Fire reset" );
     }
 
@@ -5743,7 +5743,7 @@ struct aimed_shot_t : public aimed_shot_base_t
         p()->trigger_deathblow();
     }
 
-    if ( rng().roll( surging_shots.chance ) )
+    if ( surging_shots.rng && surging_shots.rng->trigger() )
     {
       surging_shots.proc->occur();
       p()->cooldowns.rapid_fire->reset( true );
