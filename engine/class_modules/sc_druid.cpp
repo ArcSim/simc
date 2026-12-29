@@ -889,6 +889,7 @@ struct druid_t final : public parse_player_effects_t
     proc_rng_t* ravage;
     proc_rng_t* bloodseeker_vines;
     proc_rng_t* symbiotic_blooms;
+    accumulated_rng_t* umbral_embrace = nullptr;
   } rngs;
 
   // Gains
@@ -7142,7 +7143,11 @@ public:
 
   void umbral_embrace_trigger( action_t* a )
   {
-    p()->buff.umbral_embrace->trigger( a, 1, p()->buff.eclipse_lunar->check() || p()->buff.eclipse_solar->check() );
+    if ( p()->rngs.umbral_embrace && p()->rngs.umbral_embrace->trigger() )
+    {
+      p()->buff.umbral_embrace->trigger(
+        a, 1, p()->buff.eclipse_lunar->check() || p()->buff.eclipse_solar->check(), 1.0 );
+    }
   }
 
   void schedule_execute( action_state_t* s ) override
@@ -12806,6 +12811,9 @@ void druid_t::init_rng()
 
     rngs.ravage = get_accumulated_rng( "ravage", prd::find_constant( c ) );
   }
+
+  if ( talent.umbral_embrace.ok() )
+    rngs.umbral_embrace = get_accumulated_rng( "umbral_embrace", prd::find_constant( UMBRAL_EMBRACE_PROC_CHANCE ) );
 
   if ( talent.thriving_growth.ok() )
   {
