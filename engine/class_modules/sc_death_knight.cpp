@@ -7706,9 +7706,9 @@ struct soul_reaper_debuff_t final : public death_knight_debuff_t
     } );
   }
 
-  void bump( int s, double v ) override
+  void refresh( int s, double v, timespan_t d ) override
   {
-    death_knight_debuff_t::bump( s, v );
+    death_knight_debuff_t::refresh( s, v, d );
     application_time = sim->current_time();
   }
 };
@@ -12955,8 +12955,6 @@ struct soul_reapers_scar_t final : public death_knight_spell_t
     background          = true;
     aoe                 = -1;
     reduced_aoe_targets = 8;
-    if ( p->bugs )
-      base_multiplier *= 1.0 + p->spec.unholy_death_knight->effectN( 10 ).percent();
   }
 
   double composite_aoe_multiplier( const action_state_t* state ) const override
@@ -12978,7 +12976,10 @@ struct soul_reapers_scar_t final : public death_knight_spell_t
     {
       buffs::death_knight_buff_t* sr_buff = debug_cast<buffs::death_knight_buff_t*>( td->debuff.soul_reaper );
 
-      m *= 1.0 + ( sr_buff->time_since_application().total_seconds() *
+      // The first pulse, 1 second in, has no bonus yet
+      double pulses = std::floor( sr_buff->time_since_application().total_seconds() + 0.05 ) - 1.0;
+
+      m *= 1.0 + ( pulses *
                    p()->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B4 )->effectN( 1 ).percent() );
     }
 
