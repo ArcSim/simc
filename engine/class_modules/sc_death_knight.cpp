@@ -3660,6 +3660,10 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
     {
       base_ap_from_ap *= 1.4;
     }
+    else if ( name_str != "lesser_ghoul" && name_str != "fk_ghoul" && name_str != "putrefy_ghoul" )
+    {
+      base_ap_from_ap *= 1.4 / 1.2;
+    }
   }
 
   void init_base_stats() override
@@ -6733,7 +6737,8 @@ struct summon_lesser_ghoul_t : public death_knight_summon_spell_t
     background = true;
     set_duration( data().duration() );
     putrefy_instantly = s == p->spell.summon_putrefy_ghoul;
-    ap_mult           = s == p->spell.summon_army_ghoul ? 1.4 : 1.0;
+    // An Army ghoul has 1.2 times the attack power of a normal one, a ghoul called by Putrefy less than both
+    ap_mult           = s == p->spell.summon_army_ghoul ? 1.4 : s == p->spell.summon_lesser_ghoul ? 1.4 / 1.2 : 1.0;
     pet_type          = s == p->spell.summon_army_ghoul ? PET_ARMY_GHOUL : PET_LESSER_GHOUL;
     switch ( source )
     {
