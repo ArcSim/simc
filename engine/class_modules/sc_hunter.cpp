@@ -7499,8 +7499,7 @@ struct wildfire_bomb_base_t : public hunter_ranged_attack_t
 
       if ( s->chain_target == 0 )
       {
-        am *= 1.0 + p()->talents.wildfire_bomb->effectN( 3 ).percent();
-        am *= 1 + p()->talents.sharpened_fangs->effectN( 2 ).percent();
+        am *= 1.0 + p()->talents.wildfire_bomb->effectN( 3 ).percent() + p()->talents.sharpened_fangs->effectN( 2 ).percent();
       }
 
       return am;
