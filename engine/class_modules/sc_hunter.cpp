@@ -4099,12 +4099,12 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   };
 
   double snakeskin_quiver_chance = 0;
-  double lock_and_load_chance = 0;
+  accumulated_rng_t* lock_and_load_rng = nullptr;
 
   auto_shot_base_t( util::string_view n, hunter_t* p, const spell_data_t* s ) : auto_attack_base_t( n, p, s )
   {
     snakeskin_quiver_chance = p->talents.snakeskin_quiver->effectN( 1 ).percent();
-    lock_and_load_chance = p->talents.lock_and_load->effectN( 1 ).percent();
+    lock_and_load_rng = p->get_accumulated_rng( "lock_and_load", prd::find_constant( p->talents.lock_and_load->effectN( 1 ).percent() ) );
   }
 
   action_state_t* new_state() override
@@ -4127,7 +4127,7 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   {
     auto_attack_base_t::impact( s );
 
-    if ( rng().roll( lock_and_load_chance ) )
+    if ( lock_and_load_rng && lock_and_load_rng->trigger() )
     {
       p()->buffs.lock_and_load->trigger();
     }
