@@ -1520,7 +1520,7 @@ namespace warlock
       }
     }
 
-    if ( tier.wl_destruction_12_2_class_set_4pc->ok() )
+    if ( active_4pc<MID3>() )
     {
       // One deck of nine cards for both enhanced spells, kept over the casts
       deck_rng.wild_magic = std::make_unique<shuffled_bag_rng_t<wild_magic_enhanced_e>>(
