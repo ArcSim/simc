@@ -2140,6 +2140,7 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       background = true;
 
       is_hammer_of_light_cleave         = true;
+      triggers_corrupted                = false;
       aoe                        = as<int>( p->spells.templar.hammer_of_light_driver->effectN( 2 ).base_value() );
       doesnt_consume_dp          = true;   // The driver consumes DP
       affected_by.divine_purpose = false;  // We handle this manually
@@ -2206,6 +2207,7 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
   {
     parse_options( options_str );
     is_hammer_of_light_main = true;
+    triggers_corrupted      = false;
     is_hammer_of_light_cleave        = true;
     cleave_hammer             = new hammer_of_light_cleave_t( p, options_str );
     background                = !p->templar();

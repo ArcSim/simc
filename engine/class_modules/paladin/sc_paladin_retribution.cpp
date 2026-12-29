@@ -48,9 +48,42 @@ void corrupted_buff_t::expire_override( int expiration_stacks, timespan_t remain
   event_t::cancel( threshold_event );
 }
 
+void corrupted_buff_t::spender_hit( bool consumed )
+{
+  consumed_marks += consumed;
+  if ( pending )
+    return;
+
+  // One attempt per cast, after its last target was hit
+  pending = true;
+  make_event( *sim, 0_ms, [ this ] { roll(); } );
+}
+
+// In logs one roll is made for every enemy that loses its Corrupted Judgment, and all of them have to succeed.
+// Every Final Verdict and Divine Storm counts as an attempt for bad luck protection, even while the buff is up.
+void corrupted_buff_t::roll()
+{
+  int marks = std::exchange( consumed_marks, 0 );
+  pending   = false;
+
+  accumulated += std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
+  rppm->set_accumulated_blp( accumulated );
+  double chance = std::min( rppm->proc_chance(), 1.0 );
+  rppm->set_last_trigger_attempt( sim->current_time() );
+
+  if ( marks == 0 || check() || !rng().roll( std::pow( chance, marks ) ) )
+    return;
+
+  accumulated = 0_ms;
+  execute();
+}
+
 void corrupted_buff_t::reset()
 {
   buff_t::reset();
+  accumulated    = 0_ms;
+  consumed_marks = 0;
+  pending        = false;
   threshold_event = nullptr;
 }
 

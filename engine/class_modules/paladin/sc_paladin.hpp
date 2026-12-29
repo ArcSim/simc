@@ -1132,9 +1132,15 @@ struct corrupted_buff_t:public buff_t
   void start( int stacks, double value, timespan_t duration ) override;
   void expire_override( int expiration_stacks, timespan_t remaining_duration ) override;
   void reset() override;
+  void spender_hit( bool consumed );
 
   private:
     void schedule_threshold();
+    void roll();
+
+    timespan_t accumulated;
+    int consumed_marks = 0;
+    bool pending = false;
 
     paladin_t* p;
     timespan_t threshold;
@@ -1175,6 +1181,7 @@ public:
   bool hasted_cd;
 
   bool clears_judgment;
+  bool triggers_corrupted;
 
   bool triggers_higher_calling;
 
@@ -1183,6 +1190,7 @@ public:
       affected_by( affected_by_t() ),
       hasted_cd( false ),
       clears_judgment( false ),
+      triggers_corrupted( true ),
       triggers_higher_calling( false )
   {
     ab::track_cd_waste = s->cooldown() > 0_ms || s->charge_cooldown() > 0_ms;
@@ -1278,14 +1286,11 @@ public:
       if ( clears_judgment )
       {
         paladin_td_t* td = this->td( s->target );
+        // Hammer of Light consumes the debuff, but never procs Corrupted
+        if ( p()->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && triggers_corrupted )
+          p()->buffs.corrupted->spender_hit( td->debuff.judgment->check() > 0 );
         if ( td->debuff.judgment->up() )
-        {
           td->debuff.judgment->decrement();
-          if ( p()->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && !p()->buffs.corrupted->up() )
-          {
-            p()->buffs.corrupted->trigger();
-          }
-        }
       }
     }
 
