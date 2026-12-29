@@ -5571,6 +5571,8 @@ struct secret_technique_t : public rogue_attack_t
 
   struct secret_technique_attack_t : public rogue_attack_t
   {
+    player_t* mid3_reduced_target = nullptr;
+
     secret_technique_attack_t( util::string_view name, rogue_t* p, const spell_data_t* s ) :
       rogue_attack_t( name, p, s )
     {
@@ -5594,12 +5596,23 @@ struct secret_technique_t : public rogue_attack_t
     {
       double m = rogue_attack_t::composite_persistent_multiplier( state );
 
-      if ( p()->buffs.mid3_subtlety_2pc->check() )
+      // The player's own hit is reduced on one enemy only, see composite_aoe_multiplier
+      if ( secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE_CLONE && p()->buffs.mid3_subtlety_2pc->check() )
       {
         // 2026-12-28 -- PTR TOCHECK - These script values are currently mismatched on PTR
         // m *= p()->spec.mid3_subtlety_2pc_buff->effectN( 1 ).percent(); // Scripted value
         m *= p()->set_bonuses.mid3_subtlety_2pc->effectN( 2 ).percent(); // Scripted value
       }
+
+      return m;
+    }
+
+    double composite_aoe_multiplier( const action_state_t* state ) const override
+    {
+      double m = rogue_attack_t::composite_aoe_multiplier( state );
+
+      if ( state->target == mid3_reduced_target )
+        m *= p()->set_bonuses.mid3_subtlety_2pc->effectN( 2 ).percent(); // Scripted value
 
       return m;
     }
@@ -5621,6 +5634,15 @@ struct secret_technique_t : public rogue_attack_t
 
     void execute() override
     {
+      mid3_reduced_target = nullptr;
+      if ( secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE && p()->buffs.mid3_subtlety_2pc->check() )
+      {
+        if ( target_list().size() == 1 )
+          mid3_reduced_target = target_list().front();
+        else if ( !target_list().empty() )
+          mid3_reduced_target = rng().range( target_list() );
+      }
+
       rogue_attack_t::execute();
 
       if ( hit_any_target && secondary_trigger_type == secondary_trigger::SECRET_TECHNIQUE_CLONE &&
