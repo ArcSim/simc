@@ -6465,7 +6465,9 @@ struct raptor_strike_t : public raptor_strike_base_t
     swipe_t( hunter_t* p ) : raptor_strike_base_t( "raptor_swipe", p, p->talents.raptor_swipe_spell )
     {
       aoe = -1;
-      reduced_aoe_targets = p->talents.raptor_swipe_spell->effectN( 2 ).base_value();
+      // Does not weaken past 5 targets, unlike its tooltip says
+      if ( !p->bugs )
+        reduced_aoe_targets = p->talents.raptor_swipe_spell->effectN( 2 ).base_value();
     }
 
     void execute() override
