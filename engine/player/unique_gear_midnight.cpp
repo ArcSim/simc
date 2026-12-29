@@ -7684,6 +7684,36 @@ void reaping( special_effect_t& effect )
   new dbc_proc_callback_t( effect.player, effect );
 }
 
+// 1329564 Driver.
+// 1332547 Periodic Healing Effect.
+void spirit( special_effect_t& effect )
+{
+  struct spirit_heal_t : public generic_heal_t
+  {
+    double pct_mana_gain;
+    spirit_heal_t( const special_effect_t& e, const spell_data_t* s )
+      : generic_heal_t( e, "spirit", s ), pct_mana_gain( e.driver()->effectN( 2 ).percent() / 100 )
+    {
+      harmful      = false;
+      dot_duration = e.player->sim->max_time * 2 * ( 1.0 + e.player->sim->vary_combat_length );
+      base_td      = e.driver()->effectN( 1 ).average( e );
+    }
+
+    void tick( dot_t* d ) override
+    {
+      generic_heal_t::tick( d );
+
+      if ( player->resources.active_resource[ RESOURCE_MANA ] )
+        player->resource_gain( RESOURCE_MANA, player->resources.max[ RESOURCE_MANA ] * pct_mana_gain, gain, this );
+    }
+  };
+
+  auto heal = create_proc_action<spirit_heal_t>( "spirit", effect, effect.player->find_spell( 1332547 ) );
+
+  effect.player->register_on_arise_callback( effect.player,
+                                             [ heal, player = effect.player ] { heal->execute_on_target( player ); } );
+}
+
 }  // namespace fabled
 
 void register_special_effects()
@@ -7971,6 +8001,7 @@ void register_special_effects()
   register_special_effect( 1328805, fabled::critical_overpower );
   register_special_effect( 1328806, fabled::chronosurge );
   register_special_effect( 1328946, fabled::readiness );
+  register_special_effect( 1329564, fabled::spirit );  
   reset_version_check();
 
 }
