@@ -12257,7 +12257,6 @@ struct putrefy_damage_base_t : public death_knight_spell_t
         base_multiplier *= p->talent.unholy.forbidden_knowledge_3->effectN( 2 ).percent();
         break;
       case PUTREFY_SOURCE_SOUL_REAPER:
-        blightburst_dur *= p->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B2 )->effectN( 3 ).percent();
         base_multiplier *= p->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B2 )->effectN( 3 ).percent();
         break;
       default:
