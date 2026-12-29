@@ -2250,7 +2250,7 @@ void priest_t::create_buffs_shadow()
             if ( cur == b->max_stack() )
             {
               make_event( b->sim, [ b ] { b->cancel(); } );
-              spawn_thing_from_beyond();
+              spawn_thing_from_beyond( target );
             }
           } ) );
 
