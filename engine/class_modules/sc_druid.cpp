@@ -602,6 +602,7 @@ struct druid_t final : public parse_player_effects_t
 
   struct active_actions_t
   {
+    action_t* twin_claw = nullptr;
     action_t* void_shrouded_claws = nullptr;  // mid3 4pc
     // General
     action_t* shift_to_caster;
@@ -1416,6 +1417,7 @@ struct druid_t final : public parse_player_effects_t
   double resource_gain( resource_e, double, gain_t*, action_t* a = nullptr ) override;
   void launch_dream_sparks( player_t* main, int n );
   void consume_dream_torrent( player_t* main );
+  bool twin_claw_roll();
   double resource_loss( resource_e, double, gain_t* = nullptr, action_t* = nullptr ) override;
   void gain_void_slash();
   void assess_damage( school_e, result_amount_type, action_state_t* ) override;
@@ -4779,6 +4781,9 @@ struct rake_t final : public use_fluid_form_t<CAT_FORM, trigger_call_of_the_elde
 
     if ( s->chain_target == 0 && s->result == RESULT_CRIT )
       crit_main_target = true;
+
+    if ( s->chain_target == 0 && result_is_hit( s->result ) && p()->active.twin_claw && p()->twin_claw_roll() )
+      p()->active.twin_claw->execute_on_target( s->target );
   }
 };
 
@@ -13420,7 +13425,8 @@ void druid_t::init_special_effects()
       claw->background = claw->proc = true;
       claw->form_mask = 0;
       driver->execute_action = claw;
-      driver->proc_chance_ = talent.twin_claw->effectN( 1 ).percent();
+      driver->proc_chance_ = 1.0;  // see twin_claw_roll()
+      active.twin_claw = claw;
     }
     else
     {
@@ -13440,7 +13446,8 @@ void druid_t::init_special_effects()
       [ this, _form ]( auto, const proc_data_t& data, auto, const action_state_t* s, auto ) {
         // raze can trigger despite being aoe
         return form == _form && s->result_amount &&
-               ( data->id() == talent.raze->id() || s->action->aoe == 0 || s->action->aoe == 1 );
+               ( data->id() == talent.raze->id() || s->action->aoe == 0 || s->action->aoe == 1 ) &&
+               ( specialization() != DRUID_FERAL || twin_claw_roll() );
       } );
 
     struct twin_claw_cb_t final : public druid_cb_t
@@ -13680,6 +13687,11 @@ double druid_t::resource_loss( resource_e r, double amount, gain_t* g, action_t*
   }
 
   return spent;
+}
+
+bool druid_t::twin_claw_roll()
+{
+  return get_accumulated_rng( "twin_claw", prd::find_constant( talent.twin_claw->effectN( 1 ).percent() ) )->trigger();
 }
 
 double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t* a )
