@@ -3745,6 +3745,7 @@ struct cleave_t : public warrior_attack_t
   double frothing_berserker_chance;
   double rage_from_frothing_berserker;
   action_t* reap_the_storm;
+  double reap_the_storm_proc_chance;
   warrior_attack_t* rend;
   cleave_t( warrior_t* p, util::string_view options_str )
     : warrior_attack_t( "cleave", p, p->talents.arms.cleave ),
@@ -3752,6 +3753,7 @@ struct cleave_t : public warrior_attack_t
     frothing_berserker_chance( p->talents.warrior.frothing_berserker->proc_chance() ),
     rage_from_frothing_berserker( p->talents.warrior.frothing_berserker->effectN( 1 ).percent() ),
     reap_the_storm( nullptr ),
+    reap_the_storm_proc_chance( 0 ),
     rend( nullptr )
   {
     parse_options( options_str );
@@ -3771,6 +3773,7 @@ struct cleave_t : public warrior_attack_t
     if ( p->talents.slayer.reap_the_storm->ok() )
     {
       reap_the_storm = get_action<reap_the_storm_t>( "reap_the_storm_cleave", p );
+      reap_the_storm_proc_chance = prd::find_constant( p->talents.slayer.reap_the_storm->effectN( 3 ).percent() );
       add_child( reap_the_storm );
     }
 
@@ -3842,7 +3845,7 @@ struct cleave_t : public warrior_attack_t
 
     if ( p()->talents.slayer.reap_the_storm->ok() )
     {
-      if ( p()->cooldown.reap_the_storm_icd->is_ready() && execute_state->n_targets >= p()->talents.slayer.reap_the_storm->effectN( 2 ).base_value() && rng().roll( 0.08 ) )  // 20% in the tooltip
+      if ( p()->cooldown.reap_the_storm_icd->is_ready() && execute_state->n_targets >= p()->talents.slayer.reap_the_storm->effectN( 2 ).base_value() && rng().roll( reap_the_storm_proc_chance * ++p()->reap_the_storm_attempts_since_last_proc ) )
       {
         reap_the_storm->execute();
         p()->cooldown.reap_the_storm_icd->start();
