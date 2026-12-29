@@ -549,6 +549,42 @@ struct druid_t final : public parse_player_effects_t
   player_t* red_moon_target;  // lunar wrath hits most recent rm target
   timespan_t rampant_thorn_berserk_extension;  // mid2 4pc
   double dark_shard_rage = 0.0;  // mid3 4pc
+
+  // A set number of procs in every so many points of a resource. A cast takes one at most, the cast that ends a deck
+  // still draws from it and the rest of its cost counts for the next one.
+  struct spend_deck_t
+  {
+    double size;
+    int procs;
+    double points_left;
+    int procs_left;
+
+    spend_deck_t( double s, int n ) : size( s ), procs( n ), points_left( s ), procs_left( n ) {}
+
+    void reset()
+    {
+      points_left = size;
+      procs_left = procs;
+    }
+
+    bool draw( rng::rng_t& rng, double cost )
+    {
+      bool hit = procs_left > 0 && ( cost >= points_left || rng.roll( cost * procs_left / points_left ) );
+
+      procs_left -= hit;
+      points_left -= cost;
+
+      if ( points_left <= 0 )
+      {
+        points_left += size;
+        procs_left = procs;
+      }
+
+      return hit;
+    }
+  };
+
+  spend_deck_t voidfire_deck{ 1120.0, 20 };  // balance mid3
   double dreamsurge_spent = 0.0;  // astral power spent since the last dreamsurge
   timespan_t emerald_overflow_extension = 0_ms;
 
@@ -7167,8 +7203,8 @@ public:
     if ( p()->buff.eclipse_solar->check() )
       debug_cast<buffs::eclipse_solar_t*>( p()->buff.eclipse_solar )->trigger_harmony();
 
-    // 1.75% per point of astral power spent, free casts do not proc
-    if ( p()->active.voidfire && last_resource_cost > 0 && rng().roll( 0.0175 * last_resource_cost ) )
+    // free casts do not draw
+    if ( p()->active.voidfire && last_resource_cost > 0 && p()->voidfire_deck.draw( rng(), last_resource_cost ) )
       p()->active.voidfire->execute_on_target( target );
 
     if ( p()->buff.emerald_overflow->check() && p()->emerald_overflow_extension < 6_s )
@@ -13631,6 +13667,7 @@ void druid_t::reset()
   red_moon_target = nullptr;
   wilds_treant_gained = 0.0;
   dark_shard_rage = 0.0;
+  voidfire_deck.reset();
   dreamsurge_spent = 0.0;
   emerald_overflow_extension = 0_ms;
   rampant_thorn_berserk_extension = 0_ms;
