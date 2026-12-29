@@ -6253,6 +6253,9 @@ struct melee_t : public auto_attack_base_t<melee_attack_t>
       
     am *= 1 + bonus;
 
+    if ( p()->buffs.wyverns_cry->check() )
+      am *= 1 + p()->buffs.wyverns_cry->check() * p()->talents.howl_of_the_pack_leader_wyvern_buff->effectN( 4 ).percent();
+
     return am;
   }
 };
