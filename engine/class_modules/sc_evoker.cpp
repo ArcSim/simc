@@ -1920,6 +1920,8 @@ struct evoker_t : public player_t
     return true;
   }
 
+  timespan_t last_burnout_attempt = timespan_t::min();
+
   // Utility functions
   const spelleffect_data_t* find_spelleffect( const spell_data_t* spell, effect_subtype_t subtype = A_MAX,
                                               int misc_value               = P_GENERIC,
@@ -5537,8 +5539,17 @@ struct fire_breath_t : public empowered_charge_spell_t
     {
       empowered_release_spell_t::tick( d );
 
-      p()->buff.burnout->trigger();
-      p()->buff.burnout->cooldown->start();
+      if ( p()->talent.burnout.ok() )
+      {
+        double seconds = std::min( 1.0, ( sim->current_time() - p()->last_burnout_attempt ).total_seconds() );
+        p()->last_burnout_attempt = sim->current_time();
+
+        if ( seconds > 0 && rng().roll( p()->talent.burnout->effectN( 1 ).percent() * seconds ) )
+        {
+          p()->buff.burnout->cooldown->reset( false );
+          p()->buff.burnout->trigger( 1, buff_t::DEFAULT_VALUE(), 1.0 );
+        }
+      }
     }
 
     void impact( action_state_t* s ) override
@@ -11321,6 +11332,7 @@ void evoker_t::reset()
   player_t::reset();
 
   // clear runtime variables
+  last_burnout_attempt = timespan_t::from_seconds( -60 );
   essence_burst_attempts = 0;
   allies_with_my_ebon.clear_without_callbacks();
   allies_with_my_prescience.clear_without_callbacks();
