@@ -1898,6 +1898,28 @@ struct evoker_t : public player_t
   void extend_ebon( timespan_t );
   void apply_bombardments( player_t* );
 
+  // Essence Burst: one count of tries for Living Flame, its critical strikes and Azure Strike
+  unsigned essence_burst_attempts = 0;
+  std::map<double, double> essence_burst_step;
+  bool roll_essence_burst( double chance )
+  {
+    if ( chance <= 0 )
+      return false;
+
+    if ( specialization() != EVOKER_DEVASTATION )
+      return rng().roll( chance );
+
+    auto it = essence_burst_step.find( chance );
+    if ( it == essence_burst_step.end() )
+      it = essence_burst_step.emplace( chance, prd::find_constant( chance ) ).first;
+
+    if ( !rng().roll( it->second * ++essence_burst_attempts ) )
+      return false;
+
+    essence_burst_attempts = 0;
+    return true;
+  }
+
   // Utility functions
   const spelleffect_data_t* find_spelleffect( const spell_data_t* spell, effect_subtype_t subtype = A_MAX,
                                               int misc_value               = P_GENERIC,
@@ -5355,7 +5377,8 @@ struct living_flame_damage_t : public living_flame_base_t<evoker_spell_t>
     }
 
     if ( p()->talent.flameshaper.titanic_precision.ok() && state->result == RESULT_CRIT &&
-         rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) )
+         ( p()->buff.dragonrage->check() ? rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() )
+                                         : p()->roll_essence_burst( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) ) )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.titanic_precision_ruby_essence_burst->occur();
@@ -5374,7 +5397,8 @@ struct living_flame_heal_t : public living_flame_base_t<heals::evoker_heal_t>
     base_t::impact( state );
 
     if ( p()->talent.flameshaper.titanic_precision.ok() && state->result == RESULT_CRIT &&
-         rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) )
+         ( p()->buff.dragonrage->check() ? rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() )
+                                         : p()->roll_essence_burst( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) ) )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.titanic_precision_ruby_essence_burst->occur();
@@ -5772,13 +5796,13 @@ struct azure_strike_base_t : public evoker_spell_t
       auto crit =
           ( composite_crit_chance() + composite_target_crit_chance( target ) ) * composite_crit_chance_multiplier();
 
-      if ( p()->talent.azure_essence_burst.ok() && ( p()->buff.dragonrage->up() || rng().roll( eb_chance ) ) )
+      if ( p()->talent.azure_essence_burst.ok() && ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) ) )
       {
         p()->buff.essence_burst->trigger();
         p()->proc.azure_essence_burst->occur();
       }
       else if ( p()->talent.flameshaper.titanic_precision.ok() && rng().roll( crit ) &&
-                rng().roll( rng().roll( eb_chance ) ) )
+                p()->roll_essence_burst( eb_chance ) )
       {
         p()->buff.essence_burst->trigger();
         p()->proc.titanic_precision_azure_essence_burst->occur();
@@ -7236,7 +7260,7 @@ struct living_flame_t : public evoker_spell_t
 
       for ( int i = 0; i < total_damage_hits; i++ )
       {
-        if ( p()->buff.dragonrage->up() || rng().roll( eb_chance ) )
+        if ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) )
         {
           p()->buff.essence_burst->trigger();
           p()->proc.ruby_essence_burst->occur();
@@ -7245,7 +7269,7 @@ struct living_flame_t : public evoker_spell_t
 
       for ( int i = 0; i < total_heal_hits; i++ )
       {
-        if ( p()->buff.dragonrage->up() || rng().roll( eb_chance ) )
+        if ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) )
         {
           p()->buff.essence_burst->trigger();
           p()->proc.ruby_essence_burst->occur();
@@ -11297,6 +11321,7 @@ void evoker_t::reset()
   player_t::reset();
 
   // clear runtime variables
+  essence_burst_attempts = 0;
   allies_with_my_ebon.clear_without_callbacks();
   allies_with_my_prescience.clear_without_callbacks();
   allies_with_my_shifting_sands.clear_without_callbacks();
