@@ -6050,19 +6050,10 @@ using namespace helpers;
 
         if ( active_4pc<MID3>() )
         {
-          // The Wild Magic enhanced spells appear to be selected via independent weighted rolls with replacement, with chances of 30/30/30/10 (CB/RoF/SB/SF)
-          enum wild_magic_enhanced_e { WILD_MAGIC_CHAOS_BOLT, WILD_MAGIC_RAIN_OF_FIRE, WILD_MAGIC_SHADOWBURN, WILD_MAGIC_SOUL_FIRE };
-          static constexpr std::array<wild_magic_enhanced_e, 10> enhanced_spells = {
-            WILD_MAGIC_CHAOS_BOLT, WILD_MAGIC_CHAOS_BOLT, WILD_MAGIC_CHAOS_BOLT,
-            WILD_MAGIC_RAIN_OF_FIRE, WILD_MAGIC_RAIN_OF_FIRE, WILD_MAGIC_RAIN_OF_FIRE,
-            WILD_MAGIC_SHADOWBURN, WILD_MAGIC_SHADOWBURN, WILD_MAGIC_SHADOWBURN,
-            WILD_MAGIC_SOUL_FIRE
-          };
-
           const int n_enhanc = as<int>( p()->tier.wl_destruction_12_2_class_set_4pc->effectN( 1 ).base_value() );
           for ( int i = 0; i < n_enhanc; i++ )
           {
-            switch ( rng().range( enhanced_spells ) )
+            switch ( p()->deck_rng.wild_magic->draw() )
             {
               case WILD_MAGIC_CHAOS_BOLT:
                 p()->buffs.wild_magic_chaos_bolt->trigger();
