@@ -2302,6 +2302,9 @@ struct auto_attack_t : public monk_melee_attack_t
 
       parent->add_child( this );
 
+      // The base constructor ran before special was cleared, which skips auto attack effects
+      parse_effects( p()->buff.hit_combo );
+
       if ( const auto &effect = player->talent.monk.tiger_fang->effectN( 1 ); effect.ok() )
         add_parse_entry( crit_chance_effects ).set_value( effect.percent() ).set_eff( &effect );
     }
