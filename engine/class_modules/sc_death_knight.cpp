@@ -1004,6 +1004,8 @@ public:
     propagate_const<action_t*> putrefy_aoe;
     propagate_const<action_t*> putrefy_fk_st;
     propagate_const<action_t*> putrefy_fk_aoe;
+    propagate_const<action_t*> putrefy_sr_st;
+    propagate_const<action_t*> putrefy_sr_aoe;
     propagate_const<action_t*> dread_plague_death;
     propagate_const<action_t*> soul_reaper_pulse; 
   } background_actions;
@@ -3752,8 +3754,8 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
             magus_summon_action = dk()->pet_summon.sr_lotd_magus;
             unholy_devotion_duration *= dk()->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B2 )->effectN( 3 ).percent();
             cycle_of_death_cdr *= dk()->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B2 )->effectN( 3 ).percent();
+            dk()->background_actions.putrefy_sr_st->execute_on_target( dk()->target );
           }
-          dk()->background_actions.putrefy_st->execute_on_target( dk()->target );
           break;
         default:
           dk()->background_actions.putrefy_st->execute_on_target( dk()->target );
@@ -12246,6 +12248,9 @@ struct putrefy_damage_base_t : public death_knight_spell_t
         blightburst_dur *= p->talent.unholy.forbidden_knowledge_3->effectN( 2 ).percent();
         base_multiplier *= p->talent.unholy.forbidden_knowledge_3->effectN( 2 ).percent();
         break;
+      case PUTREFY_SOURCE_SOUL_REAPER:
+        base_multiplier *= p->sets->set( DEATH_KNIGHT_UNHOLY, MID3, B2 )->effectN( 3 ).percent();
+        break;
       default:
         break;
     }
@@ -12356,6 +12361,14 @@ struct putrefy_fk_st_t : public putrefy_st_t
   putrefy_fk_st_t( std::string_view n, death_knight_t* p ) : putrefy_st_t( n, p, PUTREFY_SOURCE_FORBIDDEN_KNOWLEDGE )
   {
     execute_action = p->background_actions.putrefy_fk_aoe;
+  }
+};
+
+struct putrefy_sr_st_t : public putrefy_st_t
+{
+  putrefy_sr_st_t( std::string_view n, death_knight_t* p ) : putrefy_st_t( n, p, PUTREFY_SOURCE_SOUL_REAPER )
+  {
+    execute_action = p->background_actions.putrefy_sr_aoe;
   }
 };
 
@@ -14464,6 +14477,11 @@ void death_knight_t::create_actions()
     {
       background_actions.putrefy_aoe = get_action<putrefy_aoe_t>( "putrefy_aoe", this, PUTREFY_SOURCE_PUTREFY );
       background_actions.putrefy_st = get_action<putrefy_st_t>( "putrefy_st", this, PUTREFY_SOURCE_PUTREFY );
+      if ( sets->has_set_bonus( DEATH_KNIGHT_UNHOLY, MID3, B2 ) )
+      {
+        background_actions.putrefy_sr_aoe = new putrefy_aoe_t( "putrefy_aoe", this, PUTREFY_SOURCE_SOUL_REAPER );
+        background_actions.putrefy_sr_st  = new putrefy_sr_st_t( "putrefy_st", this );
+      }
       pet_summon.putrefy_ghoul   = get_action<summon_lesser_ghoul_t>( "putrefy_ghoul", this, spell.summon_putrefy_ghoul,
                                                                       lesser_ghoul_e::LESSER_PUTREFY );
     }
