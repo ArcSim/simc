@@ -3596,6 +3596,7 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
     {
       background = true;
       aoe        = -1;
+      reduced_aoe_targets = 5;
     }
 
     void impact( action_state_t* s ) override
@@ -3629,6 +3630,7 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
     {
       background = true;
       aoe        = -1;
+      reduced_aoe_targets = 5;
     }
 
     void impact( action_state_t* s ) override
