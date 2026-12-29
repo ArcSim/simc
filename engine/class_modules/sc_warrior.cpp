@@ -204,6 +204,7 @@ public:
   int never_surrender_percentage;
   bool first_rampage_attack_missed;
   int slayers_strike_attempts_since_last_proc;
+  int raging_blow_attempts_since_last_reset;
   int reap_the_storm_attempts_since_last_proc;
   int void_blast_attempts_since_last_proc;
   int master_of_warfare_attempts_since_last_proc;
@@ -5226,8 +5227,10 @@ struct raging_blow_t : public warrior_attack_t
     if ( p()->talents.fury.improved_raging_blow->ok() && p()->talents.fury.wrath_and_fury->ok() &&
          p()->buff.enrage->check() )
     {
-      if ( rng().roll( cd_reset_chance + wrath_and_fury_reset_chance ) )
+      if ( rng().roll( prd::find_constant( cd_reset_chance + wrath_and_fury_reset_chance ) *
+                       ++p()->raging_blow_attempts_since_last_reset ) )
       {
+        p()->raging_blow_attempts_since_last_reset = 0;
         cooldown->reset( true );
         // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
         // cast with opportunist up.
@@ -5240,8 +5243,9 @@ struct raging_blow_t : public warrior_attack_t
     }
     else if ( p()->talents.fury.improved_raging_blow->ok() )
     {
-      if ( rng().roll( cd_reset_chance ) )
+      if ( rng().roll( prd::find_constant( cd_reset_chance ) * ++p()->raging_blow_attempts_since_last_reset ) )
       {
+        p()->raging_blow_attempts_since_last_reset = 0;
         cooldown->reset( true );
         // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
         // cast with opportunist up.
@@ -5394,8 +5398,10 @@ struct crushing_blow_t : public warrior_attack_t
     if ( p()->talents.fury.improved_raging_blow->ok() && p()->talents.fury.wrath_and_fury->ok() &&
          p()->buff.enrage->check() )
     {
-      if ( rng().roll( cd_reset_chance + wrath_and_fury_reset_chance ) )
+      if ( rng().roll( prd::find_constant( cd_reset_chance + wrath_and_fury_reset_chance ) *
+                       ++p()->raging_blow_attempts_since_last_reset ) )
       {
+        p()->raging_blow_attempts_since_last_reset = 0;
         cooldown->reset( true );
         // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
         // cast with opportunist up.
@@ -5406,8 +5412,10 @@ struct crushing_blow_t : public warrior_attack_t
           p()->buff.surge_of_adrenaline->trigger();
       }
     }
-    else if ( p()->talents.fury.improved_raging_blow->ok() && rng().roll( cd_reset_chance ) )
+    else if ( p()->talents.fury.improved_raging_blow->ok() &&
+              rng().roll( prd::find_constant( cd_reset_chance ) * ++p()->raging_blow_attempts_since_last_reset ) )
     {
+      p()->raging_blow_attempts_since_last_reset = 0;
       cooldown->reset( true );
       // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
       // cast with opportunist up.
@@ -9479,6 +9487,7 @@ void warrior_t::reset()
   parse_player_effects_t::reset();
   first_rampage_attack_missed = false;
   slayers_strike_attempts_since_last_proc = 0;
+  raging_blow_attempts_since_last_reset = 0;
   reap_the_storm_attempts_since_last_proc = 0;
   void_blast_attempts_since_last_proc = 0;
   master_of_warfare_attempts_since_last_proc = 0;
