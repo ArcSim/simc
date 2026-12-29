@@ -4605,7 +4605,7 @@ struct magus_pet_t : public magus_base_pet_t
           total_dur += magus->expiration->remains();
           magus->dismiss( false );
         }
-        dk()->lotd_magus_dur = total_dur;
+        dk()->lotd_magus_dur = total_dur / magi_required;  // the average, not the sum
 
         dk()->pet_summon.lord_of_the_dead->execute();
       } );
@@ -4679,7 +4679,7 @@ struct lord_of_the_dead_pet_t : public magus_base_pet_t
 
     assert( magus_dur > 0_s && "Magus duration must be positive" );
 
-    m *= 1.0 + ( 0.01 * magus_dur.total_seconds() );
+    m *= 1.0 + ( 0.02 * magus_dur.total_seconds() );  // not in data
 
     return m;
   }
