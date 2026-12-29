@@ -5665,7 +5665,7 @@ struct aimed_shot_t : public aimed_shot_base_t
   } surging_shots;
 
   struct {
-    double chance = 0; 
+    accumulated_rng_t* rng = nullptr;
   } deathblow;
 
   aimed_shot_aspect_of_the_hydra_t* aspect_of_the_hydra = nullptr;
@@ -5697,7 +5697,7 @@ struct aimed_shot_t : public aimed_shot_base_t
     }
 
     if ( p->talents.deathblow.ok() )
-      deathblow.chance = p->talents.deathblow->effectN( 1 ).percent();
+      deathblow.rng = p->get_accumulated_rng( "deathblow", prd::find_constant( p->talents.deathblow->effectN( 1 ).percent() ) );
   }
 
   void snapshot_internal( action_state_t* s, unsigned flags, result_amount_type rt ) override
@@ -5810,14 +5810,14 @@ struct aimed_shot_t : public aimed_shot_base_t
     
     p()->buffs.precise_shots->increment( precise_shot_stacks );
 
-    // 2026-07-12: In my testing I have not seen Aimed Shot consume Death Bringer and then re-trigger it
-    //             TODO confirm if this is possible
+    // Aimed Shot can consume Death Bringer and trigger it again
     if ( p()->buffs.death_bringer->up() )
     {
       p()->buffs.death_bringer->expire();
       p()->trigger_deathblow( true );
     }
-    else if ( rng().roll( deathblow.chance ) )
+
+    if ( deathblow.rng && deathblow.rng->trigger() )
     {
       p()->buffs.death_bringer->trigger();
     }
