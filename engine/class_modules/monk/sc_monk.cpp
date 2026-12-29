@@ -3965,6 +3965,7 @@ struct zenith_stomp_t : monk_spell_t
 
     aoe                 = -1;
     reduced_aoe_targets = player->talent.monk.zenith_stomp->effectN( 1 ).base_value();
+    full_amount_targets = 1;
     may_combo_strike = ww_mastery = true;
     CAST_DURING( SPINNING_CRANE_KICK_IDS, CELESTIAL_CONDUIT_IDS );
 
