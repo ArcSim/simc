@@ -11829,6 +11829,13 @@ void pets::pet_action_t<T_PET, Base>::apply_pet_action_effects()
     parse_effects( evoker()->buff.unrelenting_siege );
   }
 
+  if ( evoker()->talent.rising_fury_2.enabled() )
+  {
+    parse_effects( evoker()->buff.rising_fury, effect_mask_t( false ).enable( 2, 3 ),
+                   evoker()->talent.rising_fury_2->effectN( 1 ).percent(),
+                   [ this ] { return evoker()->buff.rising_fury->at_max_stacks(); } );
+  }
+
   auto burst_mask    = effect_mask_t( true ).enable( 2, 3 );
   parse_effects( evoker()->buff.essence_burst, burst_mask );
 
