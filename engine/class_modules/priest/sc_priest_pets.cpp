@@ -244,9 +244,6 @@ struct priest_pet_melee_t : public melee_attack_t
     //     ( dbc::get_school_mask( s->action->school ) & SCHOOL_SHADOW ) != SCHOOL_SHADOW )
     //  mul *= 1 + p().o().talents.discipline.abyssal_reverie->effectN( 1 ).percent();
 
-    if ( p().o().talents.voidweaver.voidheart.enabled() && p().o().buffs.voidheart->check() )
-      mul *= 1.0 + p().o().talents.voidweaver.voidheart->effectN( 2 ).percent();
-
     return mul;
   }
 };
@@ -360,9 +357,6 @@ struct priest_pet_spell_t : public parse_action_effects_t<spell_t>
          affected_by_reveries )
       mul *= 1 + p().o().talents.discipline.abyssal_reverie->effectN( 1 ).percent();
 
-    if ( p().o().talents.voidweaver.voidheart.enabled() && p().o().buffs.voidheart->check() )
-      mul *= 1.0 + p().o().talents.voidweaver.voidheart->effectN( 2 ).percent();
-
     return mul;
   }
 
@@ -373,7 +367,7 @@ struct priest_pet_spell_t : public parse_action_effects_t<spell_t>
     if ( result_is_hit( s->result ) )
     {
       if ( triggers_atonement && s->chain_target == 0 )
-        p().o().trigger_atonement( s, composite_atonement_multiplier( s ) );
+        p().o().trigger_atonement( s, composite_atonement_multiplier( s ), false );
     }
   }
 
@@ -560,8 +554,6 @@ struct void_flay_t final : public priest_pet_spell_t
 
     if ( result_is_hit( s->result ) )
     {
-      p().o().trigger_atonement( s, composite_atonement_multiplier( s ) );
-
       if ( p().o().specialization() == PRIEST_SHADOW )
       {
         p().o().trigger_shadow_weaving( s );
@@ -753,7 +745,7 @@ struct fiend_melee_t : public priest_pet_melee_t
         p().o().trigger_shadow_weaving( s );
       }
 
-      p().o().trigger_atonement( s, composite_atonement_multiplier( s ) );
+      p().o().trigger_atonement( s, composite_atonement_multiplier( s ), false );
 
       if ( p().o().specialization() == PRIEST_SHADOW || p().o().talents.shared.shadowfiend.enabled() ||
            p().o().talents.shared.mindbender.enabled() )
