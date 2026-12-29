@@ -1675,6 +1675,13 @@ struct collapsing_void_damage_t final : public priest_spell_t
       set_target( target );
     }
 
+    // Bug: On the PTR Collapsing Void lands around the player instead of the Entropic Rift
+    if ( priest().bugs && priest().is_ptr() && priest().specialization() == PRIEST_SHADOW &&
+         player->get_player_distance( *this->target ) > radius + this->target->combat_reach )
+    {
+      return;
+    }
+
     execute();
   }
 };
