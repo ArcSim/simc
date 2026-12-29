@@ -3775,7 +3775,10 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
       dismiss( false );
 
       if ( dk()->talent.unholy.lord_of_the_dead.ok() && reanimation_triggered && magus_summon_action )
-        magus_summon_action->execute();
+      {
+        // The Magus comes 0.4 sec after the hit and starts to cast at once
+        make_event( *sim, 400_ms, [ magus_summon_action ] { magus_summon_action->execute(); } );
+      }
 
       if ( dk()->talent.unholy.unholy_devotion.ok() && dk()->pets.ghoul_pet.active_pet() )
         dk()->pets.ghoul_pet.active_pet()->unholy_devotion->trigger( unholy_devotion_duration );
@@ -4581,7 +4584,6 @@ struct magus_pet_t : public magus_base_pet_t
   void arise() override
   {
     magus_base_pet_t::arise();
-    trigger_pet_movement( 7 );
     dk()->buffs.unholy_aura_haste->trigger();
 
     dk()->active_magi.push_back( this );
