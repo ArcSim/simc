@@ -3302,11 +3302,13 @@ struct eclipse_buff_base_t : public druid_buff_t
     p()->buff.cenarius_might->trigger();
     p()->buff.parting_skies->trigger();
 
+    // not queued, a spender cast together with incarnation uses one of the new stacks
+    p()->buff.ascendant_stars->trigger();
+
     // subsequent effects are queued after eclipse application
     make_event( *sim, 1_ms, [ this ] {
       p()->buff.akilzons_clarity->trigger();
       p()->buff.ascendant_fires->trigger();
-      p()->buff.ascendant_stars->trigger();
 
       p()->buff.solstice->expire();
       if ( p()->talent.solstice.ok() )
