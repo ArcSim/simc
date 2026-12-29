@@ -3387,7 +3387,7 @@ struct bladestorm_t : public warrior_attack_t
     warrior_attack_t::init();
 
     // Not channeled here, but Haste counts at the start only
-    if ( p()->specialization() == WARRIOR_ARMS )
+    if ( p()->specialization() == WARRIOR_ARMS || p()->specialization() == WARRIOR_FURY )
       update_flags &= ~STATE_HASTE;
   }
 
