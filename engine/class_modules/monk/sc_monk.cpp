@@ -1060,9 +1060,10 @@ struct rising_sun_kick_t : monk_melee_attack_t
           In most cases this linearization should not negatively impact proc
           behaviour, but comes with some potential future risk.
          */
+        const int others =
+            std::min<int>( TBase::sim->max_aoe_enemies, std::max( 1, as<int>( TBase::num_targets_hit ) - 1 ) );
         double coefficient = TBase::p()->talent.windwalker.skyfire_heel->effectN( 1 ).percent() *
-                             std::sqrt( damage->reduced_aoe_targets /
-                                        std::min<int>( TBase::sim->max_aoe_enemies, TBase::num_targets_hit ) );
+                             std::sqrt( std::min( 1.0, damage->reduced_aoe_targets / others ) );
 
         for ( const auto &[ target, amount ] : track )
           damage->execute_on_target( target, ( total - amount ) * coefficient );
