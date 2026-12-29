@@ -8602,6 +8602,33 @@ public:
   void init() override
   {
     base::init();
+
+    snapshot_flags |= STATE_VERSATILITY;
+    update_flags |= STATE_VERSATILITY;
+  }
+
+  double composite_versatility( const action_state_t* s ) const override
+  {
+    if ( p( s )->specialization() != EVOKER_DEVASTATION )
+      return 1.0;
+
+    auto v = base::composite_versatility( s );
+
+    if ( sim->overrides.mark_of_the_wild )
+      v -= sim->auras.mark_of_the_wild->data().effectN( 1 ).percent();
+
+    return v;
+  }
+
+  double composite_da_multiplier( const action_state_t* s ) const override
+  {
+    auto m = base::composite_da_multiplier( s );
+
+    // Measured on 24 live and 6 PTR players
+    if ( p( s )->specialization() == EVOKER_DEVASTATION )
+      m *= 1.159;
+
+    return m;
   }
 
   cooldown_t* get_cd_for_player( evoker_t* e )
