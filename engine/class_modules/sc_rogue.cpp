@@ -12110,7 +12110,23 @@ void rogue_t::init_special_effects()
         if ( rogue->bugs && s->action->special && spell->id() == rogue->spec.caustic_spatter_damage->id() )
           return;
 
-        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, multiplier, false, false, debuff->player );
+        double m = multiplier;
+        if ( rogue->specialization() == ROGUE_SUBTLETY && s->action->data().ok() )
+        {
+          // trigger_residual_action only raises the copies of Physical hits. In game those of Plague hits and poisons are raised too
+          const school_e own_school = rogue->dbc->spell( s->action->data().id() )->get_school_type();
+          if ( own_school != SCHOOL_SHADOW && !dbc::is_school( s->action->get_school(), SCHOOL_PHYSICAL ) )
+          {
+            const auto& talent = rogue->talent.subtlety;
+            m *= 1.0 + talent.deeper_daggers->effectN( 1 ).percent();
+            m *= 1.0 + talent.veiltouched->effectN( 1 ).percent();
+            m *= 1.0 + talent.dark_brew->effectN( 2 ).percent();
+            m *= 1.0 + talent.ancient_arts_2->effectN( 2 ).percent();
+            m *= rogue->buffs.lingering_darkness->stack_value_direct();
+          }
+        }
+
+        rogue->active.deathstalker.singular_focus->trigger_residual_action( s, m, false, false, debuff->player );
       }
     };
 
