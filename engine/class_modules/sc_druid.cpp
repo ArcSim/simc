@@ -638,6 +638,7 @@ struct druid_t final : public parse_player_effects_t
     action_t* rampant_thorn;  // mid2 4pc
     action_t* spirits_wrath;  // wild guardian 1 damage
     action_t* sundering_roar_thrash;
+    action_t* voidfire;  // balance mid3
     action_t* thrash_flashing;
     action_t* vicious_brambles;  // wild guardian 2 damage
     action_t* waking_nightmare;  // placeholder
@@ -6948,6 +6949,10 @@ public:
     if ( p()->buff.eclipse_solar->check() )
       debug_cast<buffs::eclipse_solar_t*>( p()->buff.eclipse_solar )->trigger_harmony();
 
+    // 1.75% per point of astral power spent, free casts do not proc
+    if ( p()->active.voidfire && last_resource_cost > 0 && rng().roll( 0.0175 * last_resource_cost ) )
+      p()->active.voidfire->execute_on_target( target );
+
     if ( !weaver_buff->consume( this ) )
       if ( !p()->buff.touch_the_cosmos->consume( this ) )
         p()->buff.astral_communion->consume( this );
@@ -7266,6 +7271,41 @@ struct dream_burst_t final : public druid_spell_t
     background = proc = true;
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
+  }
+};
+
+// Voidfire (Balance MID3) ==================================================
+struct voidfire_t final : public druid_spell_t
+{
+  timespan_t cdr = 0_ms;
+  double ap = 0.0;
+
+  voidfire_t( druid_t* p ) : druid_spell_t( "voidfire", p, p->find_spell( 1325798 ) )
+  {
+    background = proc = true;
+    allow_class_ability_procs = false;  // seen in game: its crits never feed Astral Smolder
+    aoe = -1;
+    spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / data().effectN( 1 ).sp_coeff();
+    full_amount_targets = 1;
+    reduced_aoe_targets = data().effectN( 3 ).base_value();
+
+    if ( auto b4 = p->sets->set( DRUID_BALANCE, MID3, B4 ); b4->ok() )
+    {
+      cdr = timespan_t::from_millis( b4->effectN( 2 ).base_value() );
+      ap = p->find_spell( 1326000 )->effectN( 1 ).resource( RESOURCE_ASTRAL_POWER );
+    }
+  }
+
+  void execute() override
+  {
+    druid_spell_t::execute();
+
+    if ( ap > 0 )
+    {
+      p()->resource_gain( RESOURCE_ASTRAL_POWER, ap, p()->get_gain( "Voidfire" ), this );
+      p()->cooldown.eclipse->adjust( cdr );
+    }
   }
 };
 
@@ -12144,6 +12184,9 @@ void druid_t::create_actions()
     mf->name_str_reporting = "moonfire";
     active.treants_of_the_moon_mf = mf;
   }
+
+  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
+    active.voidfire = get_secondary_action<voidfire_t>( "voidfire" );
 
   if ( talent.star_cascade.ok() )
     active.star_cascade = get_secondary_action<starsurge_cascade_t>( "starsurge_cascade" );
