@@ -4291,11 +4291,17 @@ void paladin_t::init()
 void paladin_t::init_spells()
 {
   // Light Within (Retribution Apex Talent 2) modifies Avenging Wrath's effect 12, possibly via server side script
+  // Logs show 16.67% with both points (build 71601), not 20%. Most likely it adds to Avenging Wrath's own 20%, as that is
+  // before the spec aura lowers it: ( 1 + 0.2 + 0.2 ) / ( 1 + 0.2 )
   if ( auto apex2 = find_talent_spell( talent_tree::SPECIALIZATION, 1261111 ); apex2.ok())
   {
-    register_passive_effect_override( find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" )->effectN( 12 ),
-                                      16.5 );  // the talent says 20, measured on build 71601
-    register_passive_effect_override( find_spell( 454351 )->effectN( 12 ), 16.5 );
+    double light_within = apex2->effectN( 1 ).base_value();
+    auto wings          = find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" );
+    auto wings_short    = find_spell( 454351 );
+
+    register_passive_effect_override( wings->effectN( 12 ), light_within / ( 1.0 + wings->effectN( 1 ).percent() ) );
+    register_passive_effect_override( wings_short->effectN( 12 ),
+                                      light_within / ( 1.0 + wings_short->effectN( 1 ).percent() ) );
   }
 
   player_t::init_spells();
