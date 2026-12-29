@@ -4724,7 +4724,7 @@ struct black_arrow_base_t : public kill_shot_base_t
 
       double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
       double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
-      if ( all > reduced_aoe_targets )
+      if ( p()->specialization() == HUNTER_MARKSMANSHIP && all > reduced_aoe_targets )
         m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
 
       return m;
@@ -6187,7 +6187,7 @@ struct explosive_shot_base_t : public hunter_ranged_attack_t
 
       double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
       double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
-      if ( all > reduced_aoe_targets )
+      if ( p()->specialization() == HUNTER_MARKSMANSHIP && all > reduced_aoe_targets )
         m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
 
       return m;
