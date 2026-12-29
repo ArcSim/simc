@@ -563,6 +563,7 @@ struct divine_storm_second_sunrise_t : public holy_power_consumer_t<paladin_mele
     background = true;
 
     aoe = -1;
+    reduced_aoe_targets = data().effectN( 2 ).base_value();
     base_multiplier *= multiplier;
     clears_judgment                   = false;
     base_costs[ RESOURCE_HOLY_POWER ] = 0;
@@ -670,14 +671,14 @@ struct divine_storm_t: public holy_power_consumer_t<paladin_melee_attack_t>
     if ( p()->talents.tempest_of_the_lightbringer->ok() )
       tempest->schedule_execute();
 
-    if ( sunrise_echo && p()->cooldowns.second_sunrise_icd->up() )
+    if ( sunrise_echo )
     {
-      if ( rng().roll( p()->talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) )
-      {
-        p()->cooldowns.second_sunrise_icd->start();
-        // TODO(mserrano): validate the correct delay here
+      if ( p()->try_second_sunrise() )
         sunrise_echo->start_action_execute_event( 200_ms );
-      }
+
+      // Tempest lands a moment later and is a try of its own, without a repeat
+      if ( tempest )
+        make_event( *sim, rng().range( 20_ms, 120_ms ), [ this ] { p()->try_second_sunrise(); } );
     }
   }
 

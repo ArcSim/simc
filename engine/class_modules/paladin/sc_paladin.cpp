@@ -1719,6 +1719,13 @@ hammer_of_wrath_t::hammer_of_wrath_t( paladin_t* p, util::string_view name, util
     echo->triggers_higher_calling = true;
     echo->triggers_divine_resonance = false;
     echo->base_multiplier *= p->talents.herald_of_the_sun.second_sunrise->effectN( 2 ).percent();
+
+    if ( p->specialization() == PALADIN_RETRIBUTION )
+    {
+      // 33.5% of the first hit in the logs, 37.5% without this
+      echo->base_multiplier *= 0.8925;
+      echo->triggers_highlords_judgment = true;
+    }
   }
   if ( p->specialization() == PALADIN_PROTECTION )
   {
@@ -1782,16 +1789,13 @@ void hammer_of_wrath_t::impact( action_state_t* s )
     p()->active.sun_sear->execute();
   }
 
-  if ( triggers_second_sunrise && echo != nullptr && s->chain_target == 0 && p()->cooldowns.second_sunrise_icd->up() )
+  // Every Hammer of Wrath is a try of Second Sunrise, only the button's own is cast again (1291678 in the logs)
+  if ( p()->try_second_sunrise() && triggers_second_sunrise && echo != nullptr )
   {
-    if ( rng().roll( p()->talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) )
-    {
-      p()->cooldowns.second_sunrise_icd->start();
-      // TODO(mserrano): verify this delay
-      echo->target = s->target;
-      echo->start_action_execute_event( 200_ms );
-    }
+    echo->target = s->target;
+    echo->start_action_execute_event( 200_ms );
   }
+
   if ( p()->sets->has_set_bonus( PALADIN_PROTECTION, MID2, B4 ) )
     ue->do_execute( s );
 }
@@ -4192,6 +4196,20 @@ void paladin_t::init_rng()
 {
   player_t::init_rng();
   init_rng_retribution();
+
+  // 20% on average (431474 #1 with 1258011 #20)
+  if ( talents.herald_of_the_sun.second_sunrise->ok() )
+    second_sunrise_rng = get_accumulated_rng( "second_sunrise", 0.0557 );
+}
+
+// Every try starts the 1 sec cooldown, successful or not
+bool paladin_t::try_second_sunrise()
+{
+  if ( !second_sunrise_rng || !cooldowns.second_sunrise_icd->up() )
+    return false;
+
+  cooldowns.second_sunrise_icd->start();
+  return second_sunrise_rng->trigger();
 }
 
 void paladin_t::init()
