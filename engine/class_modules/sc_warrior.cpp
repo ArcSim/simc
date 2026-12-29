@@ -5402,6 +5402,11 @@ struct crushing_blow_t : public warrior_attack_t
       {
         lightning_strike->execute();
       }
+      // The second hand has a roll of its own
+      if ( rng().roll( chance ) )
+      {
+        lightning_strike->execute();
+      }
     }
 
     if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID2, B2 ) && p()->buff.recklessness->up() &&
