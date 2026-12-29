@@ -5897,7 +5897,9 @@ struct stormstrike_base_t : public shaman_attack_t
 
     p()->trigger_awakening_storms( execute_state );
 
-    if ( strike_type != strike_variant::ARC_DISCHARGE && p()->buff.lightning_strikes->up() )
+    // Only a strike you cast uses up a charge, Stormflurry's repeats leave it (12.2 logs)
+    const bool uses_charge = strike_type == strike_variant::NORMAL || ( strike_type == strike_variant::STORMFLURRY && !p()->ls_122 );
+    if ( uses_charge && p()->buff.lightning_strikes->up() )
     {
       p()->generate_maelstrom_weapon( this, 1 );
       p()->buff.lightning_strikes->decrement();
