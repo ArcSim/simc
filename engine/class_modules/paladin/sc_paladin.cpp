@@ -362,10 +362,11 @@ golden_path_t::golden_path_t( paladin_t* p ) : paladin_heal_t( "golden_path", p,
 
     paladin_td_t* td = p()->get_target_data( target );
 
-    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
+    if ( td->dot.truths_wake->is_ticking() )
     {
-      m *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
-      if ( p()->bugs )
+      // 30% from Truth's Wake itself (effect 6), 30% more with Burn to Ash
+      m *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
+      if ( p()->talents.burn_to_ash->ok() )
         m *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
@@ -2379,8 +2380,9 @@ struct empyrean_hammer_t : public paladin_spell_t
     double ctm = paladin_spell_t::composite_target_multiplier( t );
 
     paladin_td_t* td = this->td( t );
-    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
-      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
+    // Truth's Wake itself does this (effect 6), with or without Burn to Ash
+    if ( td->dot.truths_wake->is_ticking() )
+      ctm *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
 
     return ctm;
   }
@@ -2421,11 +2423,12 @@ struct divine_hammer_tick_t : public paladin_melee_attack_t
     double ctm = paladin_melee_attack_t::composite_target_multiplier( target );
 
     paladin_td_t* td = this->td( target );
-    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
+    if ( td->dot.truths_wake->is_ticking() )
     {
-      // Counts twice, like for Consecration
-      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
-      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
+      // 30% from Truth's Wake itself (effect 6), 30% more with Burn to Ash
+      ctm *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
+      if ( p()->talents.burn_to_ash->ok() )
+        ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
     return ctm;

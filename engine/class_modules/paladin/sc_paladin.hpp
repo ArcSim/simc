@@ -469,6 +469,7 @@ public:
     const spell_data_t* judgment_ret_dt;
     const spell_data_t* hammer_of_wrath_ret;
     const spell_data_t* hammer_of_wrath_ret_dt;
+    const spell_data_t* truths_wake;
 
     // Tier stuff
     const spell_data_t* unrelenting_edict;

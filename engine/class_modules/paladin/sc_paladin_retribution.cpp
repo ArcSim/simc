@@ -1320,6 +1320,7 @@ void paladin_t::init_spells_retribution()
   spells.judgment_ret_dt           = find_spell( 406957 );
   spells.hammer_of_wrath_ret       = find_spell( 24275 );
   spells.hammer_of_wrath_ret_dt    = find_spell( 1279408 );
+  spells.truths_wake               = find_spell( 403695 );
   spells.crusading_strikes_data    = find_spell( 406834 );
 }
 
