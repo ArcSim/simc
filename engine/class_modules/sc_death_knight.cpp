@@ -12871,7 +12871,7 @@ struct vampiric_strike_unholy_t : public scourge_strike_base_t
     energize_amount         = std::fabs( data().powerN( 3 ).cost() );
 
     if ( p->talent.sanlayn.infliction_of_sorrow.ok() )
-      errupt_mult *= 1.0 + p->talent.sanlayn.infliction_of_sorrow->effectN( 6 ).percent();
+      errupt_mult += p->talent.sanlayn.infliction_of_sorrow->effectN( 6 ).percent();
   }
 };
 
