@@ -8406,7 +8406,12 @@ void actions::rogue_action_t<Base>::trigger_poison_bomb( const action_state_t* s
 
   // They put 25 as value in spell data and divide it by 10 later, it's due to the int restriction.
   const auto rs = cast_state( state );
-  if ( p()->rng().roll( p()->talent.assassination.poison_bomb->effectN( 1 ).percent() / 10 * rs->get_combo_points() ) )
+  bool bomb = false;
+  auto deck = p()->get_shuffled_rng( "poison_bomb", 2, 40 );
+  for ( int i = 0; i < as<int>( rs->get_combo_points() ); i++ )
+    bomb = deck->trigger() || bomb;
+
+  if ( bomb )
   {
     make_event<ground_aoe_event_t>( *p()->sim, p(), ground_aoe_params_t()
       .target( state->target )
@@ -11186,6 +11191,10 @@ void rogue_t::init_gains()
 
 void rogue_t::init_procs()
 {
+  // The deck has to exist before the fight
+  if ( talent.assassination.poison_bomb->ok() )
+    get_shuffled_rng( "poison_bomb", 2, 40 );
+
   player_t::init_procs();
 
   // Roll the Bones Procs, two loops for display purposes in the HTML report
