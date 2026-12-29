@@ -8614,7 +8614,7 @@ struct starfire_t : public use_fluid_form_t<MOONKIN_FORM, ap_generator_t>
     if ( p->talent.umbral_embrace.ok() )
     {
       // apply bonus from solar eclipse
-      force_effect( p->spec.eclipse_solar, 1, [ this ] { return umbral_embrace_check(); } );
+      force_effect( p->buff.eclipse_solar, 1, USE_CURRENT, [ this ] { return umbral_embrace_check(); } );
       // apply bonus from solar mastery
       force_effect( p->mastery.astral_invocation, 3, [ this ] { return umbral_embrace_check(); } );
     }
@@ -9164,7 +9164,7 @@ struct wrath_t : public use_fluid_form_t<MOONKIN_FORM, ap_generator_t>
     if ( p->talent.umbral_embrace.ok() )
     {
       // apply bonus from lunar eclipse
-      force_effect( p->spec.eclipse_lunar, 1, [ this ] { return umbral_embrace_check(); } );
+      force_effect( p->buff.eclipse_lunar, 1, USE_CURRENT, [ this ] { return umbral_embrace_check(); } );
       // apply bonus from lunra mastery
       force_effect( p->mastery.astral_invocation, 1, [ this ] { return umbral_embrace_check(); } );
     }
