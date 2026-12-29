@@ -6590,7 +6590,7 @@ struct boomstick_t : public hunter_spell_t
       if ( s->n_targets > 1 )
       {
         shellshock_bonus = 
-          std::max( 0.0, shellshock_bonus - s->n_targets * p()->talents.shellshock->effectN( 2 ).percent() );
+          std::max( 0.0, shellshock_bonus - ( s->n_targets - 1 ) * p()->talents.shellshock->effectN( 2 ).percent() );
       }
       dm *= 1 + shellshock_bonus;
 
