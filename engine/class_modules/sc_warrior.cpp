@@ -5833,7 +5833,8 @@ struct rampage_attack_t : public rampage_attack_base_t
 
     if ( first_attack && sim->dbc->wowv() >= wowv_t( 12, 0, 5 )  &&
           p()->talents.fury.hack_and_slash.ok() &&
-          p()->cooldown.hack_and_slash_icd->up() && rng().roll( hack_and_slash_chance ) )
+          p()->cooldown.hack_and_slash_icd->up() &&
+          rng().roll( 1.0 - std::pow( 1.0 - hack_and_slash_chance, execute_state->n_targets ) ) )
     {
       p()->cooldown.raging_blow->reset( true );
       p()->cooldown.crushing_blow->reset( true );
