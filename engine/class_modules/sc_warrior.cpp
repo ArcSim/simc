@@ -204,6 +204,7 @@ public:
   int never_surrender_percentage;
   bool first_rampage_attack_missed;
   int slayers_strike_attempts_since_last_proc;
+  int reap_the_storm_attempts_since_last_proc;
   int void_blast_attempts_since_last_proc;
   int master_of_warfare_attempts_since_last_proc;
   int fury_mid2_2pc_extensions;
@@ -1931,6 +1932,13 @@ struct reap_the_storm_t : public warrior_attack_t
     reduced_aoe_targets = p->talents.slayer.reap_the_storm->effectN( 1 ).base_value();
     applies_void_burn = false;
     weapon = &( p->main_hand_weapon );
+  }
+
+  void execute() override
+  {
+    warrior_attack_t::execute();
+
+    p()->reap_the_storm_attempts_since_last_proc = 0;
   }
 
   void impact( action_state_t* state ) override
@@ -5789,7 +5797,8 @@ struct rampage_attack_t : public rampage_attack_base_t
       if ( sim->dbc->wowv() >= wowv_t( 12, 0, 5 ) && p()->talents.fury.improved_whirlwind.ok() &&
           p()->cooldown.reap_the_storm_icd->is_ready() && reap_the_storm &&
           execute_state->n_targets >= p()->talents.slayer.reap_the_storm->effectN( 2 ).base_value() &&
-          rng().roll( p()->talents.slayer.reap_the_storm->effectN( 4 ).percent() ) )
+          rng().roll( prd::find_constant( p()->talents.slayer.reap_the_storm->effectN( 4 ).percent() ) *
+                      ++p()->reap_the_storm_attempts_since_last_proc ) )
       {
         reap_the_storm->execute();
         p()->cooldown.reap_the_storm_icd->start();
@@ -5856,7 +5865,8 @@ struct rampage_attack_aoe_t : public rampage_attack_base_t
       if ( sim->dbc->wowv() >= wowv_t( 12, 0, 5 ) && p()->talents.fury.improved_whirlwind.ok() &&
           p()->cooldown.reap_the_storm_icd->is_ready() && reap_the_storm &&
           execute_state->n_targets >= p()->talents.slayer.reap_the_storm->effectN( 2 ).base_value() &&
-          rng().roll( p()->talents.slayer.reap_the_storm->effectN( 4 ).percent() ) )
+          rng().roll( prd::find_constant( p()->talents.slayer.reap_the_storm->effectN( 4 ).percent() ) *
+                      ++p()->reap_the_storm_attempts_since_last_proc ) )
       {
         reap_the_storm->execute();
         p()->cooldown.reap_the_storm_icd->start();
@@ -9440,6 +9450,7 @@ void warrior_t::reset()
   parse_player_effects_t::reset();
   first_rampage_attack_missed = false;
   slayers_strike_attempts_since_last_proc = 0;
+  reap_the_storm_attempts_since_last_proc = 0;
   void_blast_attempts_since_last_proc = 0;
   master_of_warfare_attempts_since_last_proc = 0;
   fury_mid2_2pc_extensions = 0;
