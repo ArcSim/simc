@@ -6058,7 +6058,8 @@ struct rapid_fire_t: public hunter_ranged_attack_t
     if ( rng().roll( deathblow.chance ) )
       p()->trigger_deathblow();
 
-    if ( rng().roll( p()->talents.windrunner_quiver->effectN( 2 ).percent() ) )
+    if ( p()->talents.windrunner_quiver.ok() &&
+         p()->get_accumulated_rng( "windrunner_quiver", prd::find_constant( p()->talents.windrunner_quiver->effectN( 2 ).percent() ) )->trigger() )
     {
       p()->buffs.lock_and_load->trigger();
       p()->procs.windrunner_quiver->occur();
