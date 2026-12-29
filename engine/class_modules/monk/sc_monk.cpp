@@ -1454,7 +1454,8 @@ struct blackout_kick_t : overwhelming_force_t<charred_passions_t<teachings_of_th
     if ( p()->buff.combo_breaker->up() )
     {
       double rwk_chance = p()->talent.windwalker.rushing_wind_kick->effectN( 1 ).percent();
-      if ( p()->rng().roll( rwk_chance ) )
+      if ( rwk_chance > 0 &&
+           p()->get_accumulated_rng( "rushing_wind_kick", prd::find_constant( rwk_chance ) )->trigger() )
       {
         p()->cooldown.rising_sun_kick->reset( true );
         p()->buff.rushing_wind_kick->trigger();
