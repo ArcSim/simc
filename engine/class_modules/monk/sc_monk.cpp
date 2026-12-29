@@ -1873,7 +1873,8 @@ struct fists_of_fury_t : monk_melee_attack_t
     p()->buff.whirling_dragon_punch->trigger();
 
     double rwk_chance = p()->sets->set( MONK_WINDWALKER, MID3, B4 )->effectN( 1 ).percent();
-    if ( p()->rng().roll( rwk_chance ) )
+    if ( rwk_chance > 0 &&
+         p()->get_accumulated_rng( "rushing_wind_kick_mid3", prd::find_constant( rwk_chance ) )->trigger() )
     {
       p()->cooldown.rising_sun_kick->reset( true );
       p()->buff.rushing_wind_kick->trigger();
