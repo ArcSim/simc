@@ -12126,6 +12126,16 @@ void rogue_t::init_special_effects()
           const school_e own_school = rogue->dbc->spell( s->action->data().id() )->get_school_type();
           if ( own_school == SCHOOL_SHADOW && rogue->buffs.lingering_darkness->check() )
             m /= rogue->buffs.lingering_darkness->stack_value_direct();
+
+          // trigger_residual_action leaves out Plague hits and the poisons Dark Brew turns into Shadow damage
+          if ( own_school != SCHOOL_SHADOW && dbc::has_common_school( s->action->get_school(), SCHOOL_SHADOW ) )
+          {
+            const auto& talent = rogue->talent.subtlety;
+            m *= 1.0 + talent.deeper_daggers->effectN( 1 ).percent();
+            m *= 1.0 + talent.veiltouched->effectN( 1 ).percent();
+            m *= 1.0 + talent.dark_brew->effectN( 2 ).percent();
+            m *= 1.0 + talent.ancient_arts_2->effectN( 2 ).percent();
+          }
         }
 
         rogue->active.deathstalker.singular_focus->trigger_residual_action( s, m, false, false, debuff->player );
