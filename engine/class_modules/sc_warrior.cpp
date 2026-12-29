@@ -204,6 +204,7 @@ public:
   int never_surrender_percentage;
   bool first_rampage_attack_missed;
   int slayers_strike_attempts_since_last_proc;
+  int thunder_blast_attempts_since_last_proc;
   int raging_blow_attempts_since_last_reset;
   int reap_the_storm_attempts_since_last_proc;
   int void_blast_attempts_since_last_proc;
@@ -2845,8 +2846,11 @@ struct bloodthirst_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() && rng().roll( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() &&
+         rng().roll( prd::find_constant( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) *
+                     ++p()->thunder_blast_attempts_since_last_proc ) )
     {
+      p()->thunder_blast_attempts_since_last_proc = 0;
       p()->buff.thunder_blast->trigger();
     }
 
@@ -3086,8 +3090,11 @@ struct bloodbath_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() && rng().roll( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() &&
+         rng().roll( prd::find_constant( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) *
+                     ++p()->thunder_blast_attempts_since_last_proc ) )
     {
+      p()->thunder_blast_attempts_since_last_proc = 0;
       p()->buff.thunder_blast->trigger();
     }
 
@@ -9488,6 +9495,7 @@ void warrior_t::reset()
   parse_player_effects_t::reset();
   first_rampage_attack_missed = false;
   slayers_strike_attempts_since_last_proc = 0;
+  thunder_blast_attempts_since_last_proc = 0;
   raging_blow_attempts_since_last_reset = 0;
   reap_the_storm_attempts_since_last_proc = 0;
   void_blast_attempts_since_last_proc = 0;
