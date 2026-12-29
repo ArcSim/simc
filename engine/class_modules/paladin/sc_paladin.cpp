@@ -1772,6 +1772,11 @@ void hammer_of_wrath_t::impact( action_state_t* s )
 {
   judgment_base_t::impact( s );
 
+  // Every enemy but the main one gets Judgment twice from a Hammer of Wrath
+  if ( p()->specialization() == PALADIN_RETRIBUTION && s->chain_target > 0 && result_is_hit( s->result ) &&
+       p()->talents.greater_judgment->ok() )
+    p()->trigger_greater_judgment( td( s->target ) );
+
   if ( !result_is_hit( s->result ) )
     return;
 
