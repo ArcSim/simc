@@ -54,6 +54,7 @@ namespace pets
 struct denizen_of_the_dream_t;
 struct dread_shade_t;
 struct force_of_nature_t;
+struct wilds_treant_t;
 struct grove_guardian_t;
 struct sylvan_beckoning_t;
 }
@@ -675,15 +676,19 @@ struct druid_t final : public parse_player_effects_t
     spawner::pet_spawner_t<pets::force_of_nature_t, druid_t> force_of_nature;
     spawner::pet_spawner_t<pets::grove_guardian_t, druid_t> grove_guardian;
     spawner::pet_spawner_t<pets::sylvan_beckoning_t, druid_t> sylvan_beckoning;
+    spawner::pet_spawner_t<pets::wilds_treant_t, druid_t> wilds_treant;
 
     pets_t( druid_t* p )
       : denizen_of_the_dream( "denizen_of_the_dream", p ),
         dread_shade( "dread_shade", p ),
         force_of_nature( "force_of_nature", p ),
         grove_guardian( "grove_guardian", p ),
-        sylvan_beckoning( "sylvan_beckoning", p )
+        sylvan_beckoning( "sylvan_beckoning", p ),
+        wilds_treant( "wilds_treant", p )
     {}
   } pets;
+
+  double wilds_treant_gained = 0.0;  // astral power gained since the last none shall harm the wilds treant
 
   // Auto-attacks
   weapon_t caster_form_weapon;
@@ -1225,6 +1230,7 @@ struct druid_t final : public parse_player_effects_t
     player_talent_t dream_torrent;
     player_talent_t dreamsurge;
     player_talent_t durability_of_nature;
+    player_talent_t early_blooming;
     player_talent_t dryads_dance;
     player_talent_t early_spring;
     player_talent_t emerald_overflow;
@@ -1232,6 +1238,7 @@ struct druid_t final : public parse_player_effects_t
     player_talent_t groves_inspiration;
     player_talent_t harmony_of_the_grove;
     player_talent_t potent_enchantments;
+    player_talent_t none_shall_harm_the_wilds;
     player_talent_t power_of_nature;
     player_talent_t power_of_the_dream;
     player_talent_t protective_growth;
@@ -1711,6 +1718,54 @@ struct grove_guardian_t final : public treant_base_t
   grove_guardian_t( druid_t* p ) : treant_base_t( p )
   {
 
+  }
+};
+
+// None Shall Harm the Wilds ================================================
+struct wilds_treant_t final : public treant_base_t
+{
+  struct treant_wrath_t final : public spell_t
+  {
+    treant_wrath_t( pet_t* p, druid_t* o ) : spell_t( "treants_wrath", p, p->find_spell( 1321781 ) )
+    {
+      spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+      may_crit = true;
+
+      if ( o->talent.power_of_nature.ok() )
+      {
+        double mul = 1.0 + o->talent.power_of_nature->effectN( 1 ).percent();
+
+        // the 40% is only on the main hit
+        base_multiplier *= mul;
+        aoe = -1;
+        base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / data().effectN( 1 ).sp_coeff() / mul;
+        full_amount_targets = 1;
+        reduced_aoe_targets = data().effectN( 3 ).base_value();
+      }
+    }
+
+    // acts in steps of 0.8 sec: one cast per step only when haste brings the 1.5 sec cast below that
+    timespan_t execute_time() const override
+    {
+      return base_execute_time * player->cache.spell_cast_speed() <= 0.8_s ? 0.8_s : 1.6_s;
+    }
+  };
+
+  wilds_treant_t( druid_t* p ) : treant_base_t( p )
+  {
+    owner_coeff.sp_from_sp = 1.0;
+    resource_regeneration = regen_type::DISABLED;
+    action_list_str = "treants_wrath";
+  }
+
+  resource_e primary_resource() const override { return RESOURCE_NONE; }
+
+  action_t* create_action( std::string_view n, std::string_view opt ) override
+  {
+    if ( n == "treants_wrath" )
+      return new treant_wrath_t( this, o() );
+
+    return treant_base_t::create_action( n, opt );
   }
 };
 
@@ -10902,6 +10957,8 @@ void druid_t::init_spells()
   talent.groves_inspiration             = HT( "Grove's Inspiration" );
   talent.harmony_of_the_grove           = HT( "Harmony of the Grove" );
   talent.potent_enchantments            = HT( "Potent Enchantments" );
+  talent.early_blooming                 = HT( "Early Blooming" );
+  talent.none_shall_harm_the_wilds      = HT( "None Shall Harm the Wilds" );
   talent.power_of_nature                = HT( "Power of Nature" );  // TODO: grove guardian buff NYI
   talent.power_of_the_dream             = HT( "Power of the Dream" );
   talent.protective_growth              = HT( "Protective Growth" );  // TODO: NYI
@@ -11896,6 +11953,9 @@ void druid_t::create_buffs()
   buff.emerald_overflow =
     make_fallback( talent.emerald_overflow.ok(), this, "emerald_overflow", find_spell( 1322030 ) )
       ->set_cooldown( 0_ms );
+
+  if ( talent.none_shall_harm_the_wilds.ok() )
+    pets.wilds_treant.set_default_duration( find_spell( 1321787 )->duration() + 1_ms );
 
   buff.harmony_of_the_grove = make_fallback( talent.harmony_of_the_grove.ok(),
     this, "harmony_of_the_grove", find_spell( specialization() == DRUID_RESTORATION ? 428737 : 428735 ) )
@@ -13399,6 +13459,7 @@ void druid_t::reset()
   moon_stage = static_cast<moon_stage_e>( options.initial_moon_stage );
   halazzis_fury_duration = 0_ms;
   red_moon_target = nullptr;
+  wilds_treant_gained = 0.0;
   dark_shard_rage = 0.0;
   dreamsurge_spent = 0.0;
   emerald_overflow_extension = 0_ms;
@@ -13459,6 +13520,20 @@ double druid_t::resource_regen_per_second( resource_e r ) const
 double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t* a )
 {
   auto actual = player_t::resource_gain( r, amount, g, a );
+
+  if ( r == RESOURCE_ASTRAL_POWER && specialization() == DRUID_BALANCE && talent.none_shall_harm_the_wilds.ok() && a &&
+       amount > 0 && !util::str_in_str_ci( a->name_str, "fury_of_elune" ) )
+  {
+    // the chance grows with the astral power gained since the last one
+    double chance = amount * ( 0.0016 + 0.00018 * wilds_treant_gained );
+    wilds_treant_gained += amount;
+
+    if ( rng().roll( chance ) )
+    {
+      wilds_treant_gained = 0.0;
+      pets.wilds_treant.spawn( rng().roll( talent.early_blooming->effectN( 1 ).percent() ) ? 2 : 1 );
+    }
+  }
 
   if ( r == RESOURCE_COMBO_POINT )
   {
