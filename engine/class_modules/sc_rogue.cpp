@@ -1967,7 +1967,7 @@ public:
                            cold_blood_consumed_proc, 1_ms );
     register_consume_buff( p()->buffs.unshakeable_drive, ( p()->buffs.unshakeable_drive->is_affecting( &ab::data() ) ||
                                                            affected_by.unshakeable_drive_2 || ab::data().id() == p()->spec.mutilate->id() ),
-                           unshakeable_drive_consumed_proc, 201_ms, false, true ); // 2026-08-11 -- Delayed for Shadow Clone attacks
+                           unshakeable_drive_consumed_proc, 501_ms, false, true ); // 2026-08-11 -- Delayed for Shadow Clone attacks
     register_consume_buff( p()->buffs.silent_storm, p()->buffs.silent_storm->is_affecting_crit_chance( &ab::data() ), nullptr, 1_ms ); // MIDNIGHT TOCHECK Shadow Clone timing
     register_consume_buff( p()->buffs.symbolic_victory, p()->buffs.symbolic_victory->is_affecting( &ab::data() ),
                            nullptr, p()->bugs ? 0_ms : 1_ms, false, true ); // 2024-08-12 -- Consumed immediatey, does not work with Shadowy Finishers
@@ -5719,7 +5719,7 @@ struct secret_technique_t : public rogue_attack_t
     // 2026-12-14 -- PTR TOCHECK - Assumed for now to function the same as the other two shadow clone attacks
     if ( mid3_subtlety_4pc_attack )
     {
-      trigger_shadow_clone( execute_state, mid3_subtlety_4pc_attack, 1.0, base_delay + clone_delay_mid3_subtlety_4pc );
+      trigger_shadow_clone( execute_state, mid3_subtlety_4pc_attack, 1.0, 400_ms + clone_delay_mid3_subtlety_4pc );
     }
 
     if ( p()->talent.trickster.flawless_form->ok() )
@@ -6154,7 +6154,7 @@ struct shuriken_storm_t: public rogue_attack_t
     if ( p()->talent.subtlety.shuriken_tornado->ok() )
     {
       trigger_shadow_clone( execute_state, p()->active.shadow_clone_attack.shuriken_tornado,
-                            p()->talent.subtlety.shuriken_tornado->effectN( 1 ).percent(), 200_ms );
+                            p()->talent.subtlety.shuriken_tornado->effectN( 1 ).percent(), 500_ms );
     }
   }
 
@@ -8623,7 +8623,7 @@ void actions::rogue_action_t<Base>::trigger_shadow_techniques_cp( const action_s
     if ( p()->talent.subtlety.ancient_arts_1->ok() )
     {
       const double trigger_chance = p()->talent.subtlety.ancient_arts_1->effectN( 1 ).percent() * consume_stacks;
-      trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, 200_ms );
+      trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, 500_ms );
     }
   }
 
@@ -8649,7 +8649,7 @@ void actions::rogue_action_t<Base>::trigger_weaponmaster( const action_state_t* 
   if ( !tcd || tcd->down() )
     return;
 
-  if ( !trigger_shadow_clone( state, action, p()->talent.subtlety.weaponmaster->effectN( 1 ).percent(), 200_ms ) )
+  if ( !trigger_shadow_clone( state, action, p()->talent.subtlety.weaponmaster->effectN( 1 ).percent(), 500_ms ) )
     return;
 
   p()->procs.weaponmaster->occur();
