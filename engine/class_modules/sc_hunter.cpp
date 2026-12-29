@@ -4777,7 +4777,7 @@ struct black_arrow_t final : public black_arrow_base_t
       background = dual = true;
       impact_action = dot;
 
-      if ( p->talents.bleak_powder.ok() && p->specialization() == HUNTER_BEAST_MASTERY )
+      if ( p->talents.bleak_powder.ok() )
         bleak_powder = p->get_background_action<bleak_powder_t>( "bleak_powder" );
     }
 
