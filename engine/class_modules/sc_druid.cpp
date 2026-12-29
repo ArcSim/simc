@@ -585,7 +585,7 @@ struct druid_t final : public parse_player_effects_t
   };
 
   spend_deck_t voidfire_deck{ 1120.0, 20 };  // balance mid3
-  double dreamsurge_spent = 0.0;  // astral power spent since the last dreamsurge
+  spend_deck_t dreamsurge_deck{ 450.0, 3 };
   timespan_t emerald_overflow_extension = 0_ms;
 
   struct dot_list_t
@@ -7216,18 +7216,8 @@ public:
     if ( has_flag( flag_e::TORRENT ) )
       return;
 
-    if ( p()->active.dreamsurge && last_resource_cost > 0 )
-    {
-      // the chance grows with the astral power spent since the last one, free casts do not proc
-      double chance = last_resource_cost * ( 0.0048 + 0.000021 * p()->dreamsurge_spent );
-      p()->dreamsurge_spent += last_resource_cost;
-
-      if ( rng().roll( chance ) )
-      {
-        p()->dreamsurge_spent = 0.0;
-        make_event( *sim, 250_ms, [ this ] { p()->buff.dreamsurge->trigger(); } );
-      }
-    }
+    if ( p()->active.dreamsurge && last_resource_cost > 0 && p()->dreamsurge_deck.draw( rng(), last_resource_cost ) )
+      make_event( *sim, 250_ms, [ this ] { p()->buff.dreamsurge->trigger(); } );
 
     if ( !weaver_buff->consume( this ) )
       if ( !p()->buff.touch_the_cosmos->consume( this ) )
@@ -13668,7 +13658,7 @@ void druid_t::reset()
   wilds_treant_gained = 0.0;
   dark_shard_rage = 0.0;
   voidfire_deck.reset();
-  dreamsurge_spent = 0.0;
+  dreamsurge_deck.reset();
   emerald_overflow_extension = 0_ms;
   rampant_thorn_berserk_extension = 0_ms;
   dot_lists.moonfire.clear();
