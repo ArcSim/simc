@@ -1279,7 +1279,8 @@ struct arcane_phoenix_pet_t final : public mage_pet_t
 
     mage_pet_t::demise();
 
-    // The spell of the last second loses its hit half of the time, its Mana Cascade always comes.
+    // The spell of the last second lands only half of the time, its Mana Cascade always comes.
+    // Most likely it is often never cast, because the Phoenix's time ends in the same moment.
     // In Combustion there is one more Mana Cascade a second later.
     if ( cast_event && !sim->event_mgr.canceled && o()->talents.ashes_of_inspiration.ok() )
     {
@@ -3442,7 +3443,7 @@ struct arcane_surge_t final : public arcane_mage_spell_t
 
     p()->trigger_clearcasting( clearcasting_source );
 
-    // The Phoenix does not stay longer with Spellfire Spheres. The hit of its last second is lost half of the time.
+    // The Phoenix does not stay longer with Spellfire Spheres. The spell of its last second lands half of the time.
     if ( p()->pets.arcane_phoenix )
       p()->pets.arcane_phoenix->summon( buff->buff_duration() + ( rng().roll( 0.5 ) ? 100_ms : -100_ms ) );
 
@@ -3620,7 +3621,7 @@ struct combustion_t final : public fire_mage_spell_t
 
     buff->trigger( -1, value, -1.0, duration );
     p()->cooldowns.fire_blast->reset( false, as<int>( p()->talents.spontaneous_combustion->effectN( 1 ).base_value() ) );
-    // The Phoenix does not stay longer with Spellfire Spheres. The hit of its last second is lost half of the time.
+    // The Phoenix does not stay longer with Spellfire Spheres. The spell of its last second lands half of the time.
     if ( p()->pets.arcane_phoenix )
       p()->pets.arcane_phoenix->summon( buff->buff_duration() + ( rng().roll( 0.5 ) ? 100_ms : -100_ms ) );
   }
