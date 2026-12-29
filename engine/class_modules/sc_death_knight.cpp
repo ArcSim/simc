@@ -15154,9 +15154,8 @@ void death_knight_t::init_rng()
       "killing_machine", spec.might_of_the_frozen_wastes->ok() && main_hand_weapon.group() == WEAPON_2H ? 1.0 : 0.3 );
   // Unholy
   pseudo_random.sudden_doom = get_accumulated_rng(
-      "sudden_doom", prd::find_constant( talent.unholy.sudden_doom->effectN( 2 ).percent() *
-                                         ( 1.0 + talent.unholy.harbinger_of_doom->effectN( 2 ).percent() ) *
-                                         ( 1.0 + talent.unholy.ebon_fever->effectN( 1 ).percent() ) ) );
+      "sudden_doom", prd::find_constant( 0.25 *  // 35% in data
+                                         ( 1.0 + talent.unholy.harbinger_of_doom->effectN( 2 ).percent() ) ) );
 
   pseudo_random.vampiric_strike =
       get_accumulated_rng( "vampiric_strike", prd::find_constant( 0.35 ) );  // 35% on average, not in data.
