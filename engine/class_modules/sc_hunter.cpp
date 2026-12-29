@@ -3821,7 +3821,23 @@ void hunter_t::trigger_eagles_mark( player_t* target, bool sentinel, bool force 
       chance += lunar_calling_bonus;
   }
 
-  if ( rng().roll( chance ) )
+  bool success;
+  if ( spec == HUNTER_SURVIVAL )
+  {
+    // One count for every try, the step follows the chance of the moment
+    success = get_accumulated_rng( "sentinels_mark", 1.0, 0, [ this, lunar_calling_bonus ]( double, unsigned tries, action_state_t* ) {
+      double c = talents.sentinel->effectN( 1 ).percent();
+      if ( buffs.takedown->check() )
+        c += lunar_calling_bonus;
+      return std::min( 1.0, prd::find_constant( c ) * tries );
+    } )->trigger();
+  }
+  else
+  {
+    success = rng().roll( chance );
+  }
+
+  if ( success )
   {
     auto td = get_target_data( target );
     sentinel ? td->debuffs.sentinels_mark->trigger() : td->debuffs.spotters_mark->trigger();
