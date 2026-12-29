@@ -3869,9 +3869,15 @@ public:
       p()->halazzis_fury_duration += halazzis_fury_add * cp;
     }
 
-    trigger_with_chance_per_cp( p()->buff.frantic_momentum, cp );
-    trigger_with_chance_per_cp( p()->buff.predatory_swiftness, cp );
-    trigger_with_chance_per_cp( p()->buff.sudden_ambush, cp );
+    // Ravage rolls once per enemy it hits
+    const int rolls = data().id() == 441591 && execute_state ? std::max( 1, as<int>( execute_state->n_targets ) ) : 1;
+
+    for ( int i = 0; i < rolls; i++ )
+    {
+      trigger_with_chance_per_cp( p()->buff.frantic_momentum, cp );
+      trigger_with_chance_per_cp( p()->buff.predatory_swiftness, cp );
+      trigger_with_chance_per_cp( p()->buff.sudden_ambush, cp );
+    }
 
     if ( consumed )
     {
@@ -4228,6 +4234,7 @@ struct ferocious_bite_base_t : public cp_spender_t
   double base_max_excess_energy;
   double saber_jaws_mul;
   double unseen_chance;
+  cooldown_t* unseen_icd = nullptr;
   double spattered_mul;
   size_t spattered_cap;
   bool max_energy = false;
@@ -4327,6 +4334,24 @@ struct ferocious_bite_base_t : public cp_spender_t
   {
     cp_spender_t::impact( s );
 
+    // Every enemy Ravage hits can trigger Unseen Predator, one attack per cast
+    if ( unseen_chance && data().id() == 441591 && result_is_hit( s->result ) )
+    {
+      if ( !unseen_icd )
+      {
+        unseen_icd = p()->get_cooldown( "unseen_predator_icd" );
+        unseen_icd->duration = p()->talent.unseen_predator_1->internal_cooldown();
+      }
+
+      auto main = cast_state( s->chain_target ? execute_state : s );
+
+      if ( unseen_icd->up() && rng().roll( unseen_chance * main->combo_points ) )
+      {
+        trigger_unseen_attack( main->combo_points, main->energy_mod );
+        unseen_icd->start();
+      }
+    }
+
     if ( s->chain_target || !result_is_hit( s->result ) )  // the rest only procs on main target
       return;
 
@@ -4348,7 +4373,7 @@ struct ferocious_bite_base_t : public cp_spender_t
       }
     }
 
-    if ( unseen_chance )
+    if ( unseen_chance && data().id() != 441591 )
     {
       auto _state = cast_state( s );
       auto _cp = _state->combo_points;
