@@ -6616,12 +6616,6 @@ struct caustic_spatter_t : public rogue_attack_t
     target_filter_callback = secondary_targets_only();
   }
 
-  void init() override
-  {
-    rogue_attack_t::init();
-    snapshot_flags |= STATE_TGT_MUL_DA;
-  }
-
   bool procs_poison() const override
   { return false; }
 
@@ -6897,6 +6891,9 @@ struct mark_for_death_t : public rogue_spell_t
 
 struct mass_casualty_t : public rogue_attack_t
 {
+  bool procs_caustic_spatter() const override
+  { return false; }
+
   target_filter_callback_t secondary_rupture_targets_only()
   {
     return [ & ]( const action_t* action, player_t* target ) {
