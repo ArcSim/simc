@@ -204,6 +204,7 @@ public:
   int never_surrender_percentage;
   bool first_rampage_attack_missed;
   int slayers_strike_attempts_since_last_proc;
+  int void_blast_attempts_since_last_proc;
   int master_of_warfare_attempts_since_last_proc;
   int fury_mid2_2pc_extensions;
 
@@ -3926,6 +3927,7 @@ struct void_blast_aoe_t : public warrior_action_t<spell_t>
     background = true;
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
+    full_amount_targets = 1;
   }
 };
 
@@ -5994,18 +5996,29 @@ struct rampage_parent_t : public warrior_attack_t
         make_event<delayed_execute_event_t>( *sim, p(), rampaging_ruin_aoe, p()->target, timespan_t::from_millis(p()->talents.fury.rampage->effectN( 6 ).misc_value1() ) );
     }
 
-    if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) &&
-         ( ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up() ) ||
-           rng().roll( p()->sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent() ) ) )
+    if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) )
     {
-      if ( p()->buff.whirlwind->up() )
-        p()->active.void_blast_aoe->execute_on_target( p()->target );
-      else
-        p()->active.void_blast->execute_on_target( p()->target );
+      // Lands 0.95 sec after the cast and looks at the buffs then
+      make_event( *sim, 950_ms, [ this, t = p()->target ]() {
+        if ( t->is_sleeping() )
+          return;
 
-      if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) )
-        p()->cooldown.recklessness->adjust(
-            -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
+        const bool reckless = p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up();
+        const double chance = p()->sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent();
+        if ( !reckless && !rng().roll( prd::find_constant( chance ) * ++p()->void_blast_attempts_since_last_proc ) )
+          return;
+
+        p()->void_blast_attempts_since_last_proc = 0;
+
+        if ( p()->buff.whirlwind->up() )
+          p()->active.void_blast_aoe->execute_on_target( t );
+        else
+          p()->active.void_blast->execute_on_target( t );
+
+        if ( reckless )
+          p()->cooldown.recklessness->adjust(
+              -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
+      } );
     }
 
     if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID1, B4 ) )
@@ -9423,6 +9436,7 @@ void warrior_t::reset()
   parse_player_effects_t::reset();
   first_rampage_attack_missed = false;
   slayers_strike_attempts_since_last_proc = 0;
+  void_blast_attempts_since_last_proc = 0;
   master_of_warfare_attempts_since_last_proc = 0;
   fury_mid2_2pc_extensions = 0;
 
