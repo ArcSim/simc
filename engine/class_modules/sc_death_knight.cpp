@@ -3418,8 +3418,6 @@ struct ghoul_pet_t final : public base_ghoul_pet_t
       : claw_base_t( p, "claw", p->dk()->pet_spell.ghoul_claw, false )
     {
       parse_options( options_str );
-      if ( p->dk()->specialization() == DEATH_KNIGHT_UNHOLY )
-        trigger_gcd = 1.6_s;  // 1s in data
     }
   };
 
@@ -3442,7 +3440,6 @@ struct ghoul_pet_t final : public base_ghoul_pet_t
       : claw_base_t( p, "sweeping_claws", p->dk()->pet_spell.sweeping_claws, true )
     {
       parse_options( options_str );
-      trigger_gcd             = 1.6_s;  // 1s in data
       aoe                     = 0;
       attack_power_mod.direct = data().effectN( 2 ).ap_coeff();
       impact_action           = new sweeping_claws_aoe_t( p );
