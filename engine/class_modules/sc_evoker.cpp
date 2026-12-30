@@ -7915,7 +7915,25 @@ public:
       da *= 1.0 + p( s )->buff.ebon_might_self_buff->data().effectN( 1 ).percent();
     }
 
+    // 30/12/2026
+    da *= 1.0 + p( s )->find_specialization_spell( "Augmentation Evoker" )->effectN( 1 ).percent();
+    da *= 1.0 + p( s )->talent.instinctive_arcana->effectN( 1 ).percent();
+
     return da;
+  }
+
+  void init() override
+  {
+    base::init();
+    snapshot_flags |= STATE_VERSATILITY;
+    update_flags |= STATE_VERSATILITY;
+  }
+
+  // Versatility from gear counts, Mark of the Wild does not
+  double composite_versatility( const action_state_t* s ) const override
+  {
+    return action_t::composite_versatility( s ) +
+           p( s )->composite_damage_versatility_rating() / p( s )->current.rating.damage_versatility;
   }
 };
 
