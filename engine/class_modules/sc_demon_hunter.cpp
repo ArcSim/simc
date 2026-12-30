@@ -414,6 +414,7 @@ public:
     buff_t* demonsurge;
     buff_t* voidsurge;
     buff_t* volatile_instinct;
+    buff_t* reapers_toll;
 
     // Set Bonuses
     buff_t* soulburst;        // MID2 Devourer 2p
@@ -958,6 +959,7 @@ public:
     const spell_data_t* predators_wake;
     const spell_data_t* pierce_the_veil;
     const spell_data_t* reapers_toll;
+    const spell_data_t* reapers_toll_buff;
     const spell_data_t* volatile_instinct;
     const spell_data_t* demonsurge_meta_trigger;
   } hero_spec;
@@ -3248,7 +3250,12 @@ struct hungering_slash_trigger_t : BASE
     BASE::execute();
 
     if ( BASE::dh()->talent.devourer.hungering_slash->ok() )
-      BASE::dh()->buff.hungering_slash->trigger();
+    {
+      if ( BASE::dh()->talent.scarred.demonsurge->ok() && BASE::dh()->buff.metamorphosis->check() )
+        BASE::dh()->buff.reapers_toll->trigger();
+      else
+        BASE::dh()->buff.hungering_slash->trigger();
+    }
   }
 };
 
@@ -6217,7 +6224,7 @@ struct voidblade_base_t : public hungering_slash_trigger_t<demon_hunter_spell_t>
 
   bool action_ready() override
   {
-    if ( dh()->buff.hungering_slash->check() )
+    if ( dh()->buff.hungering_slash->check() || dh()->buff.reapers_toll->check() )
     {
       return false;
     }
@@ -7164,18 +7171,7 @@ struct hungering_slash_base_t : public demon_hunter_spell_t
   {
     demon_hunter_spell_t::execute();
 
-    dh()->buff.hungering_slash->expire();
     dh()->buff.voidstep->trigger();
-  }
-
-  bool action_ready() override
-  {
-    if ( !dh()->buff.hungering_slash->check() )
-    {
-      return false;
-    }
-
-    return demon_hunter_spell_t::action_ready();
   }
 };
 
@@ -7195,11 +7191,19 @@ struct reapers_toll_t : public voidsurge_trigger_t<voidsurge_ability::REAPERS_TO
 
   bool action_ready() override
   {
+    // Dec 28 2026 Hotfix: Reapers Toll is no longer usable outside of meta, but the aura is not removed on meta exit.
     if ( !dh()->buff.metamorphosis->check() )
     {
       return false;
     }
     return base_t::action_ready();
+  }
+
+  void execute() override
+  {
+    dh()->buff.reapers_toll->expire();
+
+    base_t::execute();
   }
 };
 
@@ -7220,11 +7224,18 @@ struct hungering_slash_t : public hungering_slash_base_t
 
   bool action_ready() override
   {
-    if ( dh()->talent.scarred.demonsurge->ok() && dh()->buff.metamorphosis->check() )
+    if ( !dh()->buff.hungering_slash->check() )
     {
       return false;
     }
     return hungering_slash_base_t::action_ready();
+  }
+
+  void execute() override
+  {
+    dh()->buff.hungering_slash->expire();
+
+    hungering_slash_base_t::execute();
   }
 };
 
@@ -9662,6 +9673,12 @@ struct metamorphosis_buff_t : public demon_hunter_buff_t<buff_t>
 
   void start( int stacks, double value, timespan_t duration ) override
   {
+    if ( dh()->buff.hungering_slash->check() && dh()->talent.scarred.demonsurge->ok() )
+    {
+      dh()->buff.hungering_slash->expire();
+      dh()->buff.reapers_toll->trigger();
+    }
+
     demon_hunter_buff_t::start( stacks, value, duration );
 
     if ( dh()->specialization() == DEMON_HUNTER_VENGEANCE )
@@ -9875,16 +9892,18 @@ struct student_of_suffering_buff_t : public demon_hunter_buff_t<buff_t>
   student_of_suffering_buff_t( demon_hunter_t* p )
     : base_t( *p, "student_of_suffering", p->hero_spec.student_of_suffering_buff )
   {
-    energize = p->get_background_action<actions::demon_hunter_energize_t>(
-        "student_of_suffering_energize", p->hero_spec.student_of_suffering_buff->effectN( 2 ).trigger() );
-
     set_default_value_from_effect_type( A_MOD_MASTERY_PCT );
     set_pct_buff_type( STAT_PCT_BUFF_MASTERY );
     set_tick_behavior( buff_tick_behavior::REFRESH );
     set_tick_on_application( false );
     set_period( 2_s );
 
-    set_tick_callback( [ this ]( buff_t*, int, timespan_t ) { energize->execute(); } );
+    if ( data().ok() )
+    {
+      energize = p->get_background_action<actions::demon_hunter_energize_t>(
+          "student_of_suffering_energize", p->hero_spec.student_of_suffering_buff->effectN( 2 ).trigger() );
+      set_tick_callback( [ this ]( buff_t*, int, timespan_t ) { energize->execute(); } );
+    }
   }
 };
 
@@ -10747,6 +10766,7 @@ void demon_hunter_t::create_buffs()
   buff.demonsurge        = make_buff( this, "demonsurge", hero_spec.demonsurge_stacking_buff );
   buff.voidsurge         = make_buff( this, "voidsurge", hero_spec.voidsurge_stacking_buff );
   buff.volatile_instinct = make_buff( this, "volatile_instinct", hero_spec.volatile_instinct );
+  buff.reapers_toll      = make_buff( this, "reapers_toll", hero_spec.reapers_toll_buff );
 
   // Set Bonus Items ========================================================
   buff.soulburst       = make_buff( this, "soulburst", set_bonuses.soulburst_buff );
@@ -11884,8 +11904,9 @@ void demon_hunter_t::init_spells()
       conditional_spell_lookup( specialization() == DEMON_HUNTER_DEVOURER && talent.devourer.the_hunt->ok() &&
                                     talent.scarred.demonic_intensity->ok(),
                                 1259431 );
-  hero_spec.pierce_the_veil = spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.demonsurge, 1245483 );
-  hero_spec.reapers_toll    = spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.demonsurge, 1245470 );
+  hero_spec.pierce_the_veil   = spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.demonsurge, 1245483 );
+  hero_spec.reapers_toll      = spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.demonsurge, 1245470 );
+  hero_spec.reapers_toll_buff = spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.demonsurge, 1245523 );
   hero_spec.volatile_instinct =
       spec_talent_spell_lookup( DEMON_HUNTER_DEVOURER, talent.scarred.volatile_instinct, 1272462 );
   hero_spec.demonsurge_meta_trigger =
