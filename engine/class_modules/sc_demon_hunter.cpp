@@ -5747,6 +5747,10 @@ struct the_hunt_dot_t : public demon_hunter_spell_t
     dual = true;
     aoe  = as<int>( p->spec.the_hunt->effectN( 2 ).trigger()->effectN( 1 ).base_value() );
 
+    // 12/29/2026 Effect #2 of Demonic Intensity since 12.1.5, not linked to The Hunt in the spell data
+    if ( p->specialization() == DEMON_HUNTER_DEVOURER )
+      base_td_multiplier *= 1.0 + p->talent.scarred.demonic_intensity->effectN( 2 ).percent();
+
     // 10/21/2026 The Hunt Dot won't repply or refresh any current Hunt Dot on the primary target of the Hunt but will
     // refresh/reapply the non-primary targets. This is replicated by only hitting secondary targets, and only the
     // primary target if The Hunt Dot is not already up
@@ -5773,6 +5777,10 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
     {
       dual          = true;
       impact_action = p->active.the_hunt_dot;
+
+      // 12/29/2026 Effect #2 of Demonic Intensity since 12.1.5, not linked to The Hunt in the spell data
+      if ( p->specialization() == DEMON_HUNTER_DEVOURER )
+        base_dd_multiplier *= 1.0 + p->talent.scarred.demonic_intensity->effectN( 2 ).percent();
 
       // 09/20/2026 The Hunt does not benefit from chaotic disposition
       affected_by.chaotic_disposition = false;
