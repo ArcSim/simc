@@ -6533,7 +6533,11 @@ struct death_knight_action_t : public parse_action_effects_t<Base>
   double composite_da_multiplier( const action_state_t* state ) const override
   {
     double m = action_base_t::composite_da_multiplier( state );
-    if ( p()->talent.deathbringer.wave_of_souls->ok() && this->get_school() == SCHOOL_SHADOWFROST )
+    // 12/30/2026 Frost: only the spells listed in the debuff are affected, not everything that deals Shadowfrost
+    if ( p()->talent.deathbringer.wave_of_souls->ok() &&
+         ( p()->specialization() == DEATH_KNIGHT_FROST
+               ? this->data().affected_by_all( p()->spell.wave_of_souls_debuff->effectN( 1 ) )
+               : this->get_school() == SCHOOL_SHADOWFROST ) )
     {
       death_knight_td_t* td = get_td( state->target );
       if ( td->debuff.wave_of_souls->check() )
