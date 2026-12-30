@@ -12128,7 +12128,8 @@ struct obliterate_strike_t final : public death_knight_melee_attack_t
     // Obliterate does not list razorice in it's list of affecting spells, so debuff does not get applied automatically.
     if ( p()->spec.frostreaper->ok() && get_school() == SCHOOL_FROST )
     {
-      m *= 1.0 + td->debuff.razorice->check_stack_value();
+      // 12/30/2026 Not affected by Unholy Bond
+      m *= 1.0 + td->debuff.razorice->check_stack_value() / ( 1.0 + p()->talent.unholy_bond->effectN( 1 ).percent() );
     }
 
     return m;
