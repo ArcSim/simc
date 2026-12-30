@@ -2262,7 +2262,15 @@ public:
     ab::parse_effects( dh()->buff.demonsurge );
     ab::parse_effects( dh()->buff.voidsurge );
 
-    ab::parse_effects( dh()->talent.scarred.blind_focus, [ this ]( double v ) {
+    // Void Metamorphosis only modifies effects #3 and #4 of Blind Focus
+    auto blind_focus_mask = effect_mask_t( true );
+    if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
+    {
+      ab::parse_effects( dh()->talent.scarred.blind_focus, effect_mask_t( false ).enable( 1, 2 ), PARSE_PASSIVE );
+      blind_focus_mask.disable( 1, 2 );
+    }
+
+    ab::parse_effects( dh()->talent.scarred.blind_focus, blind_focus_mask, [ this ]( double v ) {
       if ( dh()->buff.metamorphosis->check() )
       {
         if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
