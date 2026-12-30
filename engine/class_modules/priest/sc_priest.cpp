@@ -4452,7 +4452,7 @@ void priest_t::spawn_idol_of_cthun( action_state_t* s )
 
   if ( talents.shadow.void_apparitions_1.enabled() )
   {
-    trigger_shadowy_apparitions( procs.shadowy_apparition_cthun, s->target, 1.0, false );
+    trigger_shadowy_apparitions( procs.shadowy_apparition_cthun, s->target, 1.0 );
   }
 }
 
