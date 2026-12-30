@@ -2150,7 +2150,9 @@ public:
       // 2026-12-29 -- Currently it appears to only avoid strictly base Shadow damage instead
       // This allows these effects to double-dip on already affected Plague damage hits such as Mass Casualty
       if ( dbc::is_school( s->action->get_school(), SCHOOL_PHYSICAL ) ||
-           ( p()->bugs && s->action->get_school() != SCHOOL_SHADOW ) )
+           // Shadow Blades does this for Physical damage only, Singular Focus for Plague and Nature damage as well
+           ( p()->bugs && s->action->get_school() != SCHOOL_SHADOW &&
+             ab::data().id() != p()->spec.shadow_blades_attack->id() ) )
       {
         multiplier *= 1.0 + p()->talent.subtlety.deeper_daggers->effectN( 1 ).percent();
         multiplier *= 1.0 + p()->talent.subtlety.veiltouched->effectN( 1 ).percent();
