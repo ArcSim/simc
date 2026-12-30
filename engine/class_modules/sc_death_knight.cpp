@@ -3796,9 +3796,6 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
 
     dk()->lesser_ghouls_summoned++;
 
-    // A ghoul that joined the army is an ordinary one again the next time it is summoned
-    pet_type = name_str == "army_ghoul" ? PET_ARMY_GHOUL : PET_LESSER_GHOUL;
-
     base_ghoul_pet_t::arise();
 
     dk()->active_lesser_ghouls.push_back( this );
@@ -3912,18 +3909,6 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
   void set_ap_multiplier( double multiplier )
   {
     owner_coeff.ap_from_ap = base_ap_from_ap * multiplier;
-    update_stats();
-  }
-
-  // Returns false for a ghoul that is about to blow up from Putrefy, it takes no place in the army
-  bool join_army( timespan_t duration )
-  {
-    if ( putrefied )
-      return false;
-
-    pet_type = PET_ARMY_GHOUL;
-    adjust_duration( duration - expiration->remains() );
-    return true;
   }
 
   void set_pet_type( pet_e type )
@@ -3993,9 +3978,9 @@ private:
   action_t* ruptured_viscera;
   action_t* death_order;
   action_t* epidemic_order;
-  bool putrefied;
 
 public:
+  bool putrefied;
   double base_ap_from_ap;
   buff_t* army_ghoul;
 };
@@ -6881,11 +6866,7 @@ struct summon_lesser_ghoul_t : public death_knight_summon_spell_t
     background = true;
     set_duration( data().duration() );
     putrefy_instantly = s == p->spell.summon_putrefy_ghoul;
-    ap_mult           = 1.0;
-
-    if ( s == p->spell.summon_army_ghoul )
-      ap_mult += p->pet_spell.lesser_ghoul_army->effectN( 1 ).percent();
-
+    ap_mult           = s == p->spell.summon_army_ghoul ? 1.0 + p->pet_spell.lesser_ghoul_army->effectN( 1 ).percent() : 1.0;
     pet_type          = s == p->spell.summon_army_ghoul ? PET_ARMY_GHOUL : PET_LESSER_GHOUL;
     switch ( source )
     {
@@ -6972,7 +6953,7 @@ struct summon_lesser_ghoul_t : public death_knight_summon_spell_t
     if ( ordered && source != LESSER_DOOMED_BIDDING_COIL && source != LESSER_DOOMED_BIDDING_EPIDEMIC )
       for ( auto& ghoul : p()->active_lesser_ghouls )
       {
-        if ( ghoul->pet_type == PET_ARMY_GHOUL )
+        if ( !ghoul->putrefied )
           ghoul->trigger_orders();
       }
   }
@@ -9232,11 +9213,9 @@ struct army_of_the_dead_t final : public death_knight_summon_spell_t
 
     if ( p()->in_combat )
     {
+      n_ghoul = as<int>( p()->active_lesser_ghouls.size() );
       for ( auto& ghoul : p()->active_lesser_ghouls )
-      {
-        if ( ghoul->join_army( summon_duration ) )
-          n_ghoul++;
-      }
+        ghoul->adjust_duration( summon_duration - ghoul->expiration->remains() );
     }
 
     // If precombat didn't summon every ghoul (due to interval between each spawn)
@@ -12419,16 +12398,6 @@ struct putrefy_damage_base_t : public death_knight_spell_t
       default:
         break;
     }
-  }
-
-  double composite_da_multiplier( const action_state_t* state ) const override
-  {
-    double m = death_knight_spell_t::composite_da_multiplier( state );
-
-    if ( p()->buffs.commander_of_the_dead->check() )
-      m *= 1.0 + p()->talent.unholy.commander_of_the_dead->effectN( 1 ).percent();
-
-    return m;
   }
 
   void set_source( putrefy_source_e s )
@@ -17459,8 +17428,7 @@ void death_knight_t::apply_action_effects( action_t* a, bool pet )
       break;
     case DEATH_KNIGHT_UNHOLY:
       action->parse_effects( buffs.sudden_doom );
-      // Effect 3, Putrefy's bonus, takes its size from the talent
-      action->parse_effects( buffs.commander_of_the_dead, effect_mask_t( true ).disable( 3 ) );
+      action->parse_effects( buffs.commander_of_the_dead, talent.unholy.commander_of_the_dead->effectN( 1 ).percent() );
       // Dont parse effect 6 due to the way this effect works.
       action->parse_effects( mastery.dreadblade, effect_mask_t( true ).disable( 6 ) );
       // Sets
