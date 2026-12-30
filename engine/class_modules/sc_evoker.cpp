@@ -5822,7 +5822,10 @@ struct azure_strike_base_t : public evoker_spell_t
       auto crit =
           ( composite_crit_chance() + composite_target_crit_chance( target ) ) * composite_crit_chance_multiplier();
 
-      if ( p()->talent.azure_essence_burst.ok() && ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) ) )
+      if ( p()->talent.azure_essence_burst.ok() && ( p()->buff.dragonrage->up() ||
+                                                    ( p()->specialization() == EVOKER_AUGMENTATION
+                                                          ? p()->get_accumulated_rng( "azure_essence_burst", prd::find_constant( eb_chance ) )->trigger()
+                                                          : p()->roll_essence_burst( eb_chance ) ) ) )
       {
         p()->buff.essence_burst->trigger();
         p()->proc.azure_essence_burst->occur();
@@ -7286,7 +7289,10 @@ struct living_flame_t : public evoker_spell_t
 
       for ( int i = 0; i < total_damage_hits; i++ )
       {
-        if ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) )
+        if ( p()->buff.dragonrage->up() ||
+             ( p()->specialization() == EVOKER_AUGMENTATION
+                   ? p()->get_accumulated_rng( "ruby_essence_burst", prd::find_constant( eb_chance ) )->trigger()
+                   : p()->roll_essence_burst( eb_chance ) ) )
         {
           p()->buff.essence_burst->trigger();
           p()->proc.ruby_essence_burst->occur();
@@ -7295,7 +7301,10 @@ struct living_flame_t : public evoker_spell_t
 
       for ( int i = 0; i < total_heal_hits; i++ )
       {
-        if ( p()->buff.dragonrage->up() || p()->roll_essence_burst( eb_chance ) )
+        if ( p()->buff.dragonrage->up() ||
+             ( p()->specialization() == EVOKER_AUGMENTATION
+                   ? p()->get_accumulated_rng( "ruby_essence_burst", prd::find_constant( eb_chance ) )->trigger()
+                   : p()->roll_essence_burst( eb_chance ) ) )
         {
           p()->buff.essence_burst->trigger();
           p()->proc.ruby_essence_burst->occur();
@@ -8233,7 +8242,8 @@ public:
 
     evoker_augment_t::execute();
 
-    if ( p()->talent.anachronism.ok() && rng().roll( anachronism_chance ) )
+    if ( p()->talent.anachronism.ok() &&
+         p()->get_accumulated_rng( "anachronism", prd::find_constant( anachronism_chance ) )->trigger() )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.anachronism_essence_burst->occur();
