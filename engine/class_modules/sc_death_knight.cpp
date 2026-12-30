@@ -7625,7 +7625,12 @@ struct essence_of_the_blood_queen_buff_t final : public death_knight_buff_t
     set_pct_buff_type( STAT_PCT_BUFF_MASTERY );
     add_invalidate( CACHE_MASTERY );
     size_t idx = p->specialization() == DEATH_KNIGHT_UNHOLY ? 1 : 2;
-    set_default_value( p->talent.sanlayn.thrill_of_blood->effectN( idx ).base_value() / 10 );
+
+    // The talent's 0.2% is the Mastery the character sheet shows. A point of Mastery is worth 1.8% there
+    double points = p->talent.sanlayn.thrill_of_blood->effectN( idx ).base_value() / 10;
+    if ( p->specialization() == DEATH_KNIGHT_UNHOLY )
+      points /= p->mastery.dreadblade->effectN( 1 ).sp_coeff();
+    set_default_value( points );
   }
 
   // Override the value of the buff to properly capture Essence of the Blood Queens's buff behavior
