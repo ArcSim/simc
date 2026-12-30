@@ -71,11 +71,13 @@ void corrupted_buff_t::roll()
   double chance = std::min( rppm->proc_chance(), 1.0 );
   rppm->set_last_trigger_attempt( sim->current_time() );
 
-  if ( marks == 0 || check() || !rng().roll( std::pow( chance, marks ) ) )
+  if ( marks == 0 || !rng().roll( std::pow( chance, marks ) ) )
     return;
 
+  // A success while the buff is up gives nothing, but bad luck protection starts over
   accumulated = 0_ms;
-  execute();
+  if ( !check() )
+    execute();
 }
 
 void corrupted_buff_t::reset()
