@@ -752,7 +752,8 @@ struct fiend_melee_t : public priest_pet_melee_t
 
       p().o().trigger_atonement( s, composite_atonement_multiplier( s ), false );
 
-      if ( p().o().talents.shared.shadowfiend.enabled() || p().o().talents.shared.mindbender.enabled() )
+      if ( p().o().specialization() == PRIEST_SHADOW || p().o().talents.shared.shadowfiend.enabled() ||
+           p().o().talents.shared.mindbender.enabled() )
       {
         if ( p().o().specialization() == PRIEST_SHADOW )
         {
