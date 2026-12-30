@@ -5579,7 +5579,7 @@ struct nazgrim_pet_t final : public horseman_pet_t
         scourge_strike_shadow( get_action<scourge_strike_shadow_nazgrim_t>( "scourge_strike_shadow", p ) )
     {
       parse_options( options_str );
-      if ( p->dk()->specialization() == DEATH_KNIGHT_UNHOLY )
+      if ( p->dk()->specialization() == DEATH_KNIGHT_UNHOLY || p->dk()->specialization() == DEATH_KNIGHT_FROST )
         cooldown->duration = 4.3_s;  // 3s in data
       impact_action = scourge_strike_shadow;
     }
