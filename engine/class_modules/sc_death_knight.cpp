@@ -5504,6 +5504,20 @@ struct trollbane_pet_t final : public horseman_pet_t
       return m;
     }
 
+    double composite_target_multiplier( player_t* target ) const override
+    {
+      double m = horseman_melee_t::composite_target_multiplier( target );
+
+      // 12/30/2026 Same Razorice bonus as the player's Obliterate with Killing Machine
+      if ( dk()->spec.frostreaper->ok() && get_school() == SCHOOL_FROST )
+      {
+        m *= 1.0 + dk()->get_target_data( target )->debuff.razorice->check_stack_value() /
+                       ( 1.0 + dk()->talent.unholy_bond->effectN( 1 ).percent() );
+      }
+
+      return m;
+    }
+
   public:
     bool consumed_km;
   };
