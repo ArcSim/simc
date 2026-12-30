@@ -897,6 +897,7 @@ struct void_volley_damage_t final : public void_volley_damage_base_t
 {
   void_volley_damage_t( util::string_view n, priest_t& p, const spell_data_t* s ) : void_volley_damage_base_t( n, p, s )
   {
+    idol_of_nzoth_impact_stacks = 1;
   }
 };
 
@@ -961,7 +962,6 @@ struct void_volley_base_t : public priest_spell_t
     add_child( void_volley_damage );
     add_child( void_volley_damage_aoe );
 
-    idol_of_nzoth_execute_stacks = 10;
     may_miss                     = false;
   }
 
@@ -1387,8 +1387,8 @@ struct voidform_t final : public priest_spell_t
   {
     parse_options( options_str );
 
-    void_volley = new void_volley_voidform_t( priest() );
-    may_miss    = false;
+    void_volley                  = new void_volley_voidform_t( priest() );
+    may_miss                     = false;
 
     if ( priest().talents.shadow.improved_voidform.enabled() )
     {
@@ -1769,7 +1769,6 @@ struct tentacle_slam_dots_t final : public priest_spell_t
     background           = true;
     aoe                  = as<int>( s->effectN( 3 ).base_value() );
     child_vt->background = true;
-    child_vt->idol_of_nzoth_execute_stacks = 0;
   }
 
   std::vector<player_t*>& check_distance_targeting( std::vector<player_t*>& tl ) const override
@@ -2247,7 +2246,7 @@ void priest_t::create_buffs_shadow()
             if ( cur == b->max_stack() )
             {
               make_event( b->sim, [ b ] { b->cancel(); } );
-              spawn_thing_from_beyond( target );
+              spawn_thing_from_beyond();
             }
           } ) );
 
@@ -2266,7 +2265,7 @@ void priest_t::create_buffs_shadow()
 
       if ( priest().talents.shadow.void_apparitions_1.enabled() )
       {
-        priest().trigger_shadowy_apparitions( priest().procs.shadowy_apparition_yshaarj, priest().target, 1.0, true );
+        priest().trigger_shadowy_apparitions( priest().procs.shadowy_apparition_yshaarj, priest().target, 1.0 );
       }
     }
   };
@@ -2871,7 +2870,7 @@ void priest_t::trigger_horrific_vision( player_t* target )
   buffs.horrific_vision->trigger();
   if ( talents.shadow.void_apparitions_1.enabled() )
   {
-    trigger_shadowy_apparitions( procs.shadowy_apparition_nzoth, target, 1.0, true );
+    trigger_shadowy_apparitions( procs.shadowy_apparition_nzoth, target, 1.0 );
   }
 }
 
@@ -2887,7 +2886,7 @@ void priest_t::trigger_vision_of_nzoth( player_t* target )
 
   if ( talents.shadow.void_apparitions_1.enabled() )
   {
-    trigger_shadowy_apparitions( procs.shadowy_apparition_nzoth, target, 1.0, true );
+    trigger_shadowy_apparitions( procs.shadowy_apparition_nzoth, target, 1.0 );
   }
 }
 
@@ -2948,7 +2947,7 @@ void priest_t::spawn_thing_from_beyond( player_t* target )
 
   if ( talents.shadow.void_apparitions_1.enabled() )
   {
-    trigger_shadowy_apparitions( procs.shadowy_apparition_yogg, target, 1.0, true );
+    trigger_shadowy_apparitions( procs.shadowy_apparition_yogg, target, 1.0 );
   }
 }
 
