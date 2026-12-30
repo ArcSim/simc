@@ -8492,8 +8492,8 @@ void actions::rogue_action_t<Base>::trigger_blade_flurry( const action_state_t* 
   if ( p()->is_ptr() && p()->talent.outlaw.precise_cuts->ok() )
   {
     const auto num_targets = as<int>( p()->active.blade_flurry->targets_in_range_list( p()->active.blade_flurry->target_list() ).size() );
-    // Active Blade Flurry considers the main target towards Precise Cuts
-    if ( num_targets < p()->talent.outlaw.precise_cuts->effectN( 2 ).base_value() )
+    // 2026-12-30 -- The copies already lose the bonus with 4 enemies in total, the main target included
+    if ( num_targets + 1 < p()->talent.outlaw.precise_cuts->effectN( 2 ).base_value() )
     {
       multiplier *= 1.0 + p()->talent.outlaw.precise_cuts->effectN( 1 ).percent();
     }
