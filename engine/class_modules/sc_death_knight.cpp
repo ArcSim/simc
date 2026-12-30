@@ -3912,6 +3912,7 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
   void set_ap_multiplier( double multiplier )
   {
     owner_coeff.ap_from_ap = base_ap_from_ap * multiplier;
+    update_stats();
   }
 
   // Returns false for a ghoul that is about to blow up from Putrefy, it takes no place in the army
@@ -6860,7 +6861,11 @@ struct summon_lesser_ghoul_t : public death_knight_summon_spell_t
     background = true;
     set_duration( data().duration() );
     putrefy_instantly = s == p->spell.summon_putrefy_ghoul;
-    ap_mult           = s == p->spell.summon_army_ghoul ? 1.4 : 1.0;
+    ap_mult           = 1.0;
+
+    if ( s == p->spell.summon_army_ghoul )
+      ap_mult += p->pet_spell.lesser_ghoul_army->effectN( 1 ).percent();
+
     pet_type          = s == p->spell.summon_army_ghoul ? PET_ARMY_GHOUL : PET_LESSER_GHOUL;
     switch ( source )
     {
