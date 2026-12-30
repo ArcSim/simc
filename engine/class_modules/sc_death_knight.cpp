@@ -3796,6 +3796,9 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
 
     dk()->lesser_ghouls_summoned++;
 
+    // A ghoul that joined the army is an ordinary one again the next time it is summoned
+    pet_type = name_str == "army_ghoul" ? PET_ARMY_GHOUL : PET_LESSER_GHOUL;
+
     base_ghoul_pet_t::arise();
 
     dk()->active_lesser_ghouls.push_back( this );
@@ -3909,6 +3912,17 @@ struct lesser_ghoul_pet_t final : public base_ghoul_pet_t
   void set_ap_multiplier( double multiplier )
   {
     owner_coeff.ap_from_ap = base_ap_from_ap * multiplier;
+  }
+
+  // Returns false for a ghoul that is about to blow up from Putrefy, it takes no place in the army
+  bool join_army( timespan_t duration )
+  {
+    if ( putrefied )
+      return false;
+
+    pet_type = PET_ARMY_GHOUL;
+    adjust_duration( duration - expiration->remains() );
+    return true;
   }
 
   void set_pet_type( pet_e type )
@@ -9188,9 +9202,11 @@ struct army_of_the_dead_t final : public death_knight_summon_spell_t
 
     if ( p()->in_combat )
     {
-      n_ghoul = as<int>( p()->active_lesser_ghouls.size() );
       for ( auto& ghoul : p()->active_lesser_ghouls )
-        ghoul->adjust_duration( summon_duration - ghoul->expiration->remains() );
+      {
+        if ( ghoul->join_army( summon_duration ) )
+          n_ghoul++;
+      }
     }
 
     // If precombat didn't summon every ghoul (due to interval between each spawn)
