@@ -12799,12 +12799,13 @@ struct remorseless_winter_base_t : public death_knight_spell_t
     {
       p()->buffs.freezing_tempest->expire();
     }
-    remorseless_winter_buff->trigger();
-
+    // 12/30/2026 Explodes before the first tick grants Mastery from Frozen Dominion
     if ( p()->talent.frost.cryogenic_chamber.ok() && p()->buffs.cryogenic_chamber->check() )
     {
       p()->buffs.cryogenic_chamber->expire();
     }
+
+    remorseless_winter_buff->trigger();
   }
 
 private:
