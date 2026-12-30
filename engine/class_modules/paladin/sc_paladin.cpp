@@ -894,23 +894,26 @@ struct crusading_strike_t : public paladin_melee_attack_t
     background = true;
     trigger_gcd = 0_ms;
 
+    // Crusading Strikes has its own mastery coefficient from Hand of Light.
+    if ( const auto* hand_of_light = p->find_spell( 409089 ); hand_of_light->ok() )
+    {
+      parse_effects( hand_of_light );
+    }
+    else
+    {
+      // Until the next spell data extraction, use effect 1073660's 1% per mastery point.
+      add_parse_entry( da_multiplier_effects )
+          .set_mastery( true )
+          .set_value( 0.01 )
+          .set_note( "Hand of Light (409089)" );
+    }
+
     if ( p->talents.blessed_champion->ok() )
     {
       base_aoe_multiplier *= 1.0 - p->talents.blessed_champion->effectN( 3 ).percent();
     }
 
     triggers_higher_calling = true;
-  }
-
-  double action_multiplier() const override
-  {
-    double am = paladin_melee_attack_t::action_multiplier();
-
-    // Holystrike has a Mastery of its own, 409089: 1.0 per point where 267316 has 1.35
-    if ( p()->specialization() == PALADIN_RETRIBUTION )
-      am *= 1.0 + p()->cache.mastery_value() / 1.35;
-
-    return am;
   }
 
   void execute() override
@@ -1627,7 +1630,8 @@ struct divine_exaction_judgment_t : public judgment_ret_t
   divine_exaction_judgment_t( paladin_t* p ) : judgment_ret_t( p, "judgment_divine_exaction", p->spells.judgment_ret_dt )
   {
     background = true;
-    aoe        = 1;  // DE's Hammer of Wrath's don't cleave further
+    aoe        = 1;  // DE's Judgments don't cleave further
+    // 22.02.26 Fluttershy - We are thinking Divine Toll Judgment/HoW are 150% increased effectiveness from base damage, instead of 50% increased effectiveness from buffed damage (which should be 300%, instead of 250%)
     base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
     base_multiplier *= p->talents.templar.divine_exaction->effectN( 2 ).percent();
     cooldown->duration = 0_ms;
@@ -1669,7 +1673,7 @@ struct divine_exaction_hammer_of_wrath_t :public hammer_of_wrath_t
     : hammer_of_wrath_t(p, "hammer_of_wrath_divine_exaction", p->spells.hammer_of_wrath_ret_dt)
   {
     background = true;
-    aoe        = 1; // DE's Hammer of Wrath's don't cleave further
+    aoe        = 1; // DE's Hammer of Wraths don't cleave further
     base_multiplier *= 1.0 + p->talents.divine_toll->effectN( 6 ).percent();
     base_multiplier *= p->talents.templar.divine_exaction->effectN( 2 ).percent();
     triggers_second_sunrise   = false;
@@ -2139,11 +2143,10 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       parse_options( options_str );
       background = true;
 
-      is_hammer_of_light_cleave         = true;
-      triggers_corrupted                = false;
+      is_hammer_of_light_cleave  = true;
+      triggers_corrupted         = false;
       aoe                        = as<int>( p->spells.templar.hammer_of_light_driver->effectN( 2 ).base_value() );
       doesnt_consume_dp          = true;   // The driver consumes DP
-      affected_by.divine_purpose = false;  // We handle this manually
       base_execute_time          = timespan_t::from_millis( 600 ); // Still has a 600ms execute time, for whatever reasons. Not in spell data anymore.
       dual                       = true;
       target_filter_callback     = secondary_targets_only();
@@ -2261,11 +2264,13 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
    void execute() override
    {
-     holy_power_consumer_t<paladin_melee_attack_t>::execute();
-     auto state    = static_cast<state_t*>( cleave_hammer->get_state() );
-     state->target = execute_state->target;
+     // Snapshot the cleave bonus before the primary hit consumes or procs Divine Purpose.
+     auto state = static_cast<state_t*>( cleave_hammer->get_state() );
      state->divine_purpose_mult =
-         p()->buffs.divine_purpose->up() ? p()->spells.divine_purpose_buff->effectN( 2 ).percent() : 0.0;
+         p()->buffs.divine_purpose->check() ? p()->spells.divine_purpose_buff->effectN( 2 ).percent() : 0.0;
+
+     holy_power_consumer_t<paladin_melee_attack_t>::execute();
+     state->target = execute_state->target;
      cleave_hammer->schedule_execute( state );
 
      if ( p()->buffs.templar.hammer_of_light_free->up() )
@@ -2418,6 +2423,11 @@ struct divine_hammer_tick_t : public paladin_melee_attack_t
     background          = true;
     may_crit            = true;
     clears_judgment     = false;
+
+    // Truth's Wake also boosts Divine Hammer independently of Burn to Ash.
+    if ( p->bugs )
+      parse_target_effects( d_fn( &paladin_td_t::dots_t::truths_wake, false ), p->find_spell( 403695 ),
+                            effect_mask_t( false ).enable( 4 ) );
   }
 
   double composite_target_multiplier( player_t* target ) const override
@@ -2425,12 +2435,9 @@ struct divine_hammer_tick_t : public paladin_melee_attack_t
     double ctm = paladin_melee_attack_t::composite_target_multiplier( target );
 
     paladin_td_t* td = this->td( target );
-    if ( td->dot.truths_wake->is_ticking() )
+    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
     {
-      // 30% from Truth's Wake itself (effect 6), 30% more with Burn to Ash
-      ctm *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
-      if ( p()->talents.burn_to_ash->ok() )
-        ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
+      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
     return ctm;
@@ -4005,7 +4012,11 @@ void paladin_t::apply_action_effects( action_t* a ) {
     aw_effect_mask.disable( 11 );
 
   action->parse_effects( buffs.avenging_wrath, aw_effect_mask, IGNORE_STACKS );
-  // TODO: add in Divine Purpose - logic here is going to be complex
+  // holy_power_consumer_t handles cost and consumption. Ret's damage effect lists only the cleave,
+  // so apply it to the primary hit and let the delayed cleave use its cast-time snapshot.
+  action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ),
+                         affect_list_t( 2 ).add_spell( spells.templar.hammer_of_light_driver->id() )
+                                           .remove_spell( spells.templar.hammer_of_light->id() ) );
 
   // Hero talents
   // Retribution loses a stack when a hit lands, see judgment_base_t::impact

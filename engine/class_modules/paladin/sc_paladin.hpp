@@ -1170,7 +1170,7 @@ public:
   // Damage increase whitelists
   struct affected_by_t
   {
-    bool avenging_wrath, divine_purpose, divine_purpose_cost;  // Shared
+    bool avenging_wrath, divine_purpose_cost;  // Shared
     bool crusade, highlords_judgment, highlords_judgment_hidden,
       rise_from_ash; // Ret
     bool avenging_crusader;                                                                // Holy
@@ -1221,7 +1221,6 @@ public:
     this->affected_by.avenging_wrath      = this->data().affected_by( p->spells.avenging_wrath->effectN( 2 ) );
     this->affected_by.sentinel            = this->data().affected_by( p->talents.sentinel->effectN( 1 ) );
     this->affected_by.divine_purpose_cost = this->data().affected_by( p->spells.divine_purpose_buff->effectN( 1 ) );
-    this->affected_by.divine_purpose      = this->data().affected_by( p->spells.divine_purpose_buff->effectN( 2 ) );
 
     if ( this->data().ok() )
     {
@@ -1509,16 +1508,6 @@ public:
       triggers_crusade_stacks(true),
       triggers_righteous_cause(true)
   {
-  }
-
-  double composite_da_multiplier( const action_state_t* s ) const override
-  {
-    double da = ab::composite_da_multiplier( s );
-
-    if ( !ab::background && ( ab::id == 53385 || ab::id == 383328 ) && ab::p()->buffs.divine_purpose->check() )
-      da *= 1.0 + ab::p()->spells.divine_purpose_buff->effectN( 2 ).percent();
-
-    return da;
   }
 
   double cost() const override
