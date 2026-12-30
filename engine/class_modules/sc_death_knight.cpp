@@ -12388,6 +12388,16 @@ struct putrefy_damage_base_t : public death_knight_spell_t
     }
   }
 
+  double composite_da_multiplier( const action_state_t* state ) const override
+  {
+    double m = death_knight_spell_t::composite_da_multiplier( state );
+
+    if ( p()->buffs.commander_of_the_dead->check() )
+      m *= 1.0 + p()->talent.unholy.commander_of_the_dead->effectN( 1 ).percent();
+
+    return m;
+  }
+
   void set_source( putrefy_source_e s )
   {
     source = s;
@@ -17405,10 +17415,8 @@ void death_knight_t::apply_action_effects( action_t* a, bool pet )
       break;
     case DEATH_KNIGHT_UNHOLY:
       action->parse_effects( buffs.sudden_doom );
-      action->parse_effects( buffs.commander_of_the_dead, [ & ]( double v ) {
-        v *= 1.0 + buffs.commander_of_the_dead->data().effectN( 1 ).percent();
-        return v;
-      } );
+      // Effect 3, Putrefy's bonus, takes its size from the talent
+      action->parse_effects( buffs.commander_of_the_dead, effect_mask_t( true ).disable( 3 ) );
       // Dont parse effect 6 due to the way this effect works.
       action->parse_effects( mastery.dreadblade, effect_mask_t( true ).disable( 6 ) );
       // Sets
