@@ -4060,11 +4060,13 @@ struct duplicate_t : evoker_pet_t
     struct fire_breath_damage_t : public empowered_pet_release_t<duplicate_t>
     {
       timespan_t dot_dur_per_emp;
+      double health_bonus;
       action_t* chrono_flames;
 
       fire_breath_damage_t( duplicate_t* p, std::string_view name )
         : empowered_pet_release_t( p, name, p->evoker()->talent.duplicate_fire_breath_release_spell ),
-          dot_dur_per_emp( 6_s )
+          dot_dur_per_emp( 6_s ),
+          health_bonus( 0 )
       {
         aoe                 = -1;  // TODO: actually a cone so we need to model it if possible
         //reduced_aoe_targets = 5.0;
@@ -4073,15 +4075,28 @@ struct duplicate_t : evoker_pet_t
         // dot_duration += timespan_t::from_seconds( p->talent.blast_furnace->effectN( 1 ).base_value() );
         dot_duration = 24_s;  // May not scale with blast furnace.
 
-        spell_power_mod.direct = data().effectN( 1 ).base_value();
-        spell_power_mod.tick   = data().effectN( 2 ).base_value();
-        base_dd_min = base_dd_max = 0;
-        base_td                   = 0;
+        // 30/12/2026 Percent of a creature's spell damage, does not scale with the Evoker's spell power
+        const double creature_damage = p->dbc->expected_stat( p->true_level ).creature_spell_damage / 100.0;
+        spell_power_mod.direct = spell_power_mod.tick = 0;
+        base_dd_min = base_dd_max = data().effectN( 1 ).base_value() * creature_damage;
+        base_td                   = data().effectN( 2 ).base_value() * creature_damage;
+
+        // Mastery: Giantkiller with the 10 points of a creature
+        health_bonus = p->evoker()->find_spell( 362980 )->effectN( 1 ).mastery_value() * 10;
 
         if ( p->evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B2 ) )
         {
           base_multiplier *= 1.0 + p->evoker()->find_spell( 1323183 )->effectN( 1 ).percent();
         }
+      }
+
+      double composite_target_multiplier( player_t* t ) const override
+      {
+        double tm = empowered_pet_release_t::composite_target_multiplier( t );
+
+        tm *= 1.0 + health_bonus * std::max( 0.3, t->health_percentage() / 100 );
+
+        return tm;
       }
 
       timespan_t reduction_from_empower( const action_state_t* s ) const
@@ -4098,7 +4113,7 @@ struct duplicate_t : evoker_pet_t
       {
         auto da          = base_t::bonus_da( s );
         auto ticks       = reduction_from_empower( s ) / tick_time( s );
-        auto tick_damage = s->composite_spell_power() * spell_tick_power_coefficient( s );
+        auto tick_damage = base_td;
 
         return da + ticks * tick_damage;
       }
