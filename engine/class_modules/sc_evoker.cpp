@@ -4541,7 +4541,8 @@ struct emerald_blossom_t : public essence_heal_t
 
   emerald_blossom_t( evoker_t* p, std::string_view options_str )
     : essence_heal_t( "emerald_blossom", p, p->spec.emerald_blossom, options_str ),
-      motes_chance( p->talent.motes_of_possibility->proc_chance() )
+      motes_chance( p->talent.motes_of_possibility->effectN( 1 ).percent() +
+                    p->talent.clairvoyant->effectN( 1 ).percent() )
   {
     harmful      = false;
     heal         = p->get_secondary_action<emerald_blossom_heal_t>( "emerald_blossom_heal" );
@@ -6117,7 +6118,8 @@ struct eruption_t : public essence_spell_t
       mass_eruption_mult( p->talent.scalecommander.mass_eruption->effectN( 2 ).percent() ),
       mass_eruption_max_targets( 1 +
                                  as<int>( p->talent.scalecommander.mass_eruption_buff->effectN( 1 ).base_value() ) ),
-      motes_chance( p->talent.motes_of_possibility->proc_chance() ),
+      motes_chance( p->talent.motes_of_possibility->effectN( 1 ).percent() +
+                    p->talent.clairvoyant->effectN( 1 ).percent() ),
       is_overlord( false ),
       tww2_4pc_mult( p->sets->has_set_bonus( EVOKER_AUGMENTATION, TWW2, B4 )
                          ? p->sets->set( EVOKER_AUGMENTATION, TWW2, B4 )->effectN( 2 ).percent()
