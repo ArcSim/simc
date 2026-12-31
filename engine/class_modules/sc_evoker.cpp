@@ -5480,6 +5480,10 @@ struct living_flame_heal_t : public living_flame_base_t<heals::evoker_heal_t>
   {
     base_t::execute();
 
+    // Augmentation's healing flames give no Essence Burst.
+    if ( p()->specialization() == EVOKER_AUGMENTATION )
+      return;
+
     if ( rng().roll( p()->option.heal_eb_chance ) )
     {
       if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
