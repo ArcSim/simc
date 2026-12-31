@@ -1445,19 +1445,11 @@ void judgment_base_t::execute()
       p()->buffs.sentinel->extend_duration( extension );
     }
   }
-
-  if ( p()->specialization() != PALADIN_RETRIBUTION && p()->buffs.herald_of_the_sun.blessing_of_anshe->up() )
-    p()->buffs.herald_of_the_sun.blessing_of_anshe->expire();
 }
+
 void judgment_base_t::impact(action_state_t* s)
 {
   paladin_melee_attack_t::impact( s );
-  // Retribution: every hit that lands consumes one stack of Blessing of An'she
-  if ( result_is_hit( s->result ) && p()->specialization() == PALADIN_RETRIBUTION &&
-       p()->buffs.herald_of_the_sun.blessing_of_anshe->check() )
-  {
-    p()->buffs.herald_of_the_sun.blessing_of_anshe->decrement();
-  }
   if ( result_is_hit( s->result ) && p()->talents.greater_judgment->ok() )
   {
     p()->trigger_greater_judgment( td( s->target ) );
@@ -1907,22 +1899,10 @@ struct divine_toll_t : public paladin_spell_t
     {
       if (p()->specialization() == PALADIN_RETRIBUTION )
       {
-        action_t* hammer = judgment;
         if ( p()->buffs.hammer_of_wrath->up() )
-          hammer = how;
-
-        // The hammers leave about 60 ms apart, those in the air keep Blessing of An'she
-        if ( p()->talents.herald_of_the_sun.blessing_of_anshe->ok() && s->chain_target > 0 )
-        {
-          make_event( *sim, 60_ms * s->chain_target, [ hammer, t = s->target ] {
-            if ( !t->is_sleeping() )
-              hammer->execute_on_target( t );
-          } );
-        }
+          how->execute_on_target( s->target );
         else
-        {
-          hammer->execute_on_target( s->target );
-        }
+          judgment->execute_on_target( s->target );
       }
       else
       {
@@ -3893,7 +3873,8 @@ void paladin_t::create_buffs()
   buffs.herald_of_the_sun.morning_star = make_buff( this, "morning_star", find_spell( 431539 ) )
     ->set_default_value_from_effect( 1 );
   auto blessing_of_anshe_id = specialization() == PALADIN_RETRIBUTION ? 445206 : 445204;
-  buffs.herald_of_the_sun.blessing_of_anshe = make_buff( this, "blessing_of_anshe", find_spell( blessing_of_anshe_id ) );
+  buffs.herald_of_the_sun.blessing_of_anshe = make_buff( this, "blessing_of_anshe", find_spell( blessing_of_anshe_id ) )
+    ->set_consume_all_stacks( false );
   buffs.herald_of_the_sun.solar_grace = make_buff( this, "solar_grace", find_spell( 439841 ) )
     -> add_invalidate( CACHE_HASTE )
     -> set_stack_behavior( buff_stack_behavior::ASYNCHRONOUS );
@@ -4018,11 +3999,7 @@ void paladin_t::apply_action_effects( action_t* a ) {
                          affect_list_t( 2 ).remove_spell( spells.templar.hammer_of_light->id() ) );
 
   // Hero talents
-  // Retribution loses a stack when a hit lands, see judgment_base_t::impact
-  if ( specialization() == PALADIN_RETRIBUTION )
-    action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe );
-  else
-    action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
+  action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
   action->parse_effects( buffs.templar.sanctification );
   action->parse_effects( buffs.herald_of_the_sun.born_in_sunlight );
 

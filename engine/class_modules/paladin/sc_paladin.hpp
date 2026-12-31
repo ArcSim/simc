@@ -1307,9 +1307,10 @@ public:
     {
       if ( affected_by.highlords_judgment )
       {
-        // Highlord's Wrath switches on a second aura (449198) with a Mastery bonus of its own
         if ( affected_by.highlords_judgment_hidden && p()->talents.highlords_wrath->ok() )
+        {
           am *= 1.0 + p()->cache.mastery() * p()->spells.highlords_judgment_hidden->effectN( 1 ).mastery_value();
+        }
         am *= 1.0 + p()->cache.mastery_value();
       }
     }
