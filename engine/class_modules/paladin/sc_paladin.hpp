@@ -1707,7 +1707,10 @@ public:
     if ( should_continue )
     {
       // Triggered spenders, such as Empyrean Legacy's Divine Storm, must not consume or classify Divine Purpose.
-      if ( !ab::background && p->buffs.divine_purpose->up() && !doesnt_consume_dp )
+      // A Hammer of Light that is free from Light's Deliverance leaves Divine Purpose for the next spender.
+      bool free_hammer = p->specialization() == PALADIN_RETRIBUTION && is_hammer_of_light_main &&
+                         p->buffs.templar.hammer_of_light_free->up();
+      if ( !ab::background && p->buffs.divine_purpose->up() && !doesnt_consume_dp && !free_hammer )
       {
         p->buffs.divine_purpose->expire();
         if ( p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID2, B2 ) )
