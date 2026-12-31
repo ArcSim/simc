@@ -4214,8 +4214,9 @@ struct void_bolt_t final : public spell_t
 
     if ( comet && result_is_hit( s->result ) && p->cooldowns.void_comet->up() && rng().roll( comet_chance ) )
     {
-      // The Orb pulse exactly 1 sec later finds the cooldown over only about half of the time
-      p->cooldowns.void_comet->start( comet_icd + timespan_t::from_millis( rng().roll( 0.5 ) ? 0 : 10 ) );
+      // The ICD doesn't always align perfectly with the pulse time, which can
+      // cause the pulse to just barely miss the window to trigger.
+      p->cooldowns.void_comet->start( comet_icd + ( rng().roll( 0.5 ) ? 5_ms : 0_ms ) );
       comet->execute_on_target( s->target );
     }
   }
@@ -5497,11 +5498,11 @@ struct controlled_instincts_t final : public spell_t
     target_filter_callback = secondary_targets_only();
 
     // TODO: Description says the spell does reduced damage beyond 5 targets but
-    // in game it's a 5 target hardcap.
+    // in game it's a 6 target hardcap (see below).
     int cap = as<int>( p->talents.controlled_instincts->effectN( 5 ).base_value() );
     if ( p->bugs )
     {
-      aoe = cap;
+      aoe = cap + 1;
     }
     else
     {
@@ -5514,15 +5515,18 @@ struct controlled_instincts_t final : public spell_t
 
   void execute() override
   {
-    // 6 enemies are picked and the splinter's own target can be one of them
+    int restore_aoe = aoe;
     if ( player->bugs )
     {
-      double n = static_cast<double>( sim->target_non_sleeping_list.size() );
-      aoe = as<int>( debug_cast<mage_t*>( player )->talents.controlled_instincts->effectN( 5 ).base_value() );
-      if ( n > 6 && rng().roll( 1.0 - 6.0 / n ) )
-        aoe++;
+      // TODO: CI picks (seemingly random) 6 targets and deals damage only
+      // to those that aren't the primary Splinter target.
+      int valid = as<int>( target_list().size() ) + 1; // +1 for the primary target
+      if ( valid > aoe && rng().roll( as<double>( aoe ) / valid ) )
+        aoe--;
     }
+
     spell_t::execute();
+    aoe = restore_aoe;
   }
 };
 

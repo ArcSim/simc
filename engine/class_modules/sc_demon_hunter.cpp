@@ -1071,7 +1071,6 @@ public:
 
     // Havoc
     gain_t* blind_fury;
-    gain_t* demonic_appetite;
     gain_t* tactical_retreat;
 
     // Vengeance
@@ -1168,11 +1167,6 @@ public:
     // Havoc
     real_ppm_t* demonic_appetite;
   } rppm;
-
-  // Shuffled proc objects
-  struct shuffled_rngs_t
-  {
-  } shuffled_rng;
 
   // Accumulated proc objects
   struct accumulated_rngs_t
@@ -1953,8 +1947,7 @@ struct soul_fragment_pick_up_event_t : public event_t
 
 void soul_fragment_t::remove() const
 {
-  std::vector<soul_fragment_t*>::iterator it =
-      std::find( dh->soul_fragments.begin(), dh->soul_fragments.end(), this );
+  std::vector<soul_fragment_t*>::iterator it = std::find( dh->soul_fragments.begin(), dh->soul_fragments.end(), this );
 
   assert( it != dh->soul_fragments.end() );
 
@@ -11439,7 +11432,7 @@ void demon_hunter_t::init_spells()
   talent.demon_hunter.internal_struggle = find_talent_spell( talent_tree::CLASS, "Internal Struggle" );
   talent.demon_hunter.furious           = find_talent_spell( talent_tree::CLASS, "Furious" );
   talent.demon_hunter.remorseless       = find_talent_spell( talent_tree::CLASS, "Remorseless" );
-  talent.demon_hunter.darkness          = find_talent_spell( talent_tree::CLASS, "Darkness" );
+  talent.demon_hunter.first_in_last_out = find_talent_spell( talent_tree::CLASS, "First In, Last Out" );
 
   talent.demon_hunter.erratic_felheart = find_talent_spell( talent_tree::CLASS, "Erratic Felheart" );
   talent.demon_hunter.final_breath     = find_talent_spell( talent_tree::CLASS, "Final Breath" );
