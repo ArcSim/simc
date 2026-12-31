@@ -2249,8 +2249,11 @@ void priest_t::create_buffs_shadow()
           ->set_stack_change_callback( ( [ this ]( buff_t* b, int, int cur ) {
             if ( cur == b->max_stack() )
             {
-              make_event( b->sim, [ b ] { b->cancel(); } );
-              spawn_thing_from_beyond( target );
+              // The new Thing's own Shadowy Apparitions are the first stack of the next count
+              make_event( b->sim, [ this, b ] {
+                b->cancel();
+                spawn_thing_from_beyond( target );
+              } );
             }
           } ) );
 
