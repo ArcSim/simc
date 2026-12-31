@@ -93,6 +93,14 @@ enum spell_color_e
   SPELL_RED
 };
 
+enum essence_burst_source_e
+{
+  ESSENCE_BURST_NONE = 0,
+  ESSENCE_BURST_RUBY_ESSENCE_BURST,
+  ESSENCE_BURST_AZURE_ESSENCE_BURST,
+  ESSENCE_BURST_MAX,
+};
+
 enum mote_buffs_e : unsigned
 {
   INFERNOS_BLESSING = 0,
@@ -1283,6 +1291,35 @@ struct simplified_player_t : public player_t
   }
 };
 
+struct essence_burst_rng_t : public accumulated_rng_t
+{
+  double stored_chance;
+  std::array<double, essence_burst_source_e::ESSENCE_BURST_MAX> chances;
+
+  essence_burst_rng_t( std::string_view name, player_t* p );
+
+  evoker_t* p();
+
+  essence_burst_rng_t* set_chance( essence_burst_source_e source, double chance )
+  {
+    chances[ source ] = chance;
+    return this;
+  }
+
+  void reset( reset_type_e reset_type ) override
+  {
+    accumulated_rng_t::reset( reset_type );
+    stored_chance = 0.0;
+  }
+
+  int trigger( essence_burst_source_e burst_type );
+
+  int trigger( action_state_t* ) override
+  {
+    return trigger( essence_burst_source_e ::ESSENCE_BURST_NONE );
+  }
+};
+
 struct evoker_t : public player_t
 {
   // !!!===========================================================================!!!
@@ -1783,10 +1820,11 @@ struct evoker_t : public player_t
   } proc;
 
   // RPPMs
-  struct rppms_t
+  struct rng_obj_t
   {
     propagate_const<real_ppm_t*> void_infusion;
-  } rppm;
+    propagate_const<essence_burst_rng_t*> essence_burst;
+  } rng_objects;
 
   // Uptimes
   struct uptimes_t
@@ -1898,27 +1936,6 @@ struct evoker_t : public player_t
   void extend_ebon( timespan_t );
   void apply_bombardments( player_t* );
 
-  // Essence Burst: one count of tries for Living Flame, its critical strikes and Azure Strike
-  unsigned essence_burst_attempts = 0;
-  std::map<double, double> essence_burst_step;
-  bool roll_essence_burst( double chance )
-  {
-    if ( chance <= 0 )
-      return false;
-
-    if ( specialization() != EVOKER_DEVASTATION )
-      return rng().roll( chance );
-
-    auto it = essence_burst_step.find( chance );
-    if ( it == essence_burst_step.end() )
-      it = essence_burst_step.emplace( chance, prd::find_constant( chance ) ).first;
-
-    if ( !rng().roll( it->second * ++essence_burst_attempts ) )
-      return false;
-
-    essence_burst_attempts = 0;
-    return true;
-  }
 
   timespan_t last_burnout_attempt = timespan_t::min();
 
@@ -1944,6 +1961,49 @@ struct evoker_t : public player_t
     return a;
   }
 };
+
+essence_burst_rng_t::essence_burst_rng_t( std::string_view name, player_t* p )
+  : accumulated_rng_t( name, p, 0.0 ), stored_chance( 0.0 ), chances()
+{
+  range::fill( chances, 0.0 );
+}
+
+evoker_t* essence_burst_rng_t::p()
+{
+  return static_cast<evoker_t*>( player );
+}
+
+int essence_burst_rng_t::trigger( essence_burst_source_e burst_type )
+{
+  if ( chances[ burst_type ] <= 0 )
+    return ARNG_FAIL;
+
+  if ( p()->buff.dragonrage->check() || chances[ burst_type ] >= 1.0 )
+  {
+    player->sim->print_debug( "Accumulated RNG: {}, guaranteed proc.", name() );
+    return ARNG_GUARANTEED;
+  }
+
+  stored_chance += chances[ burst_type ];
+
+  assert( !std::isnan( stored_chance ) );  // nan check
+  bool result = player->rng().roll( stored_chance );
+
+  if ( player->sim->debug )
+  {
+    player->sim->print_debug( "Accumulated RNG: {}, chance={:.5f}%", name(), stored_chance * 100.0 );
+  }
+
+  if ( result )
+  {
+    reset( reset_type_e::COMBAT );
+    return ARNG_SUCCESS;
+  }
+  else
+  {
+    return ARNG_FAIL;
+  }
+}
 
 namespace pets
 {
@@ -3991,7 +4051,7 @@ struct duplicate_t : evoker_pet_t
       pet_spell_t::execute();
       p()->schedule_ready( timespan_t::zero(), false );
 
-      if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rppm.void_infusion->trigger() )
+      if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rng_objects.void_infusion->trigger() )
       {
         evoker()->buff.void_infusion->trigger();
       }
@@ -4075,7 +4135,7 @@ struct duplicate_t : evoker_pet_t
         empowered_pet_release_t::execute();
         p()->schedule_ready( timespan_t::zero(), false );
 
-        if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rppm.void_infusion->trigger() )
+        if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rng_objects.void_infusion->trigger() )
         {
           evoker()->buff.void_infusion->trigger();
         }
@@ -4132,7 +4192,7 @@ struct duplicate_t : evoker_pet_t
         empowered_pet_release_t::execute();
         p()->schedule_ready( timespan_t::zero(), false );
 
-        if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rppm.void_infusion->trigger() )
+        if ( evoker()->sets->has_set_bonus( EVOKER_AUGMENTATION, MID3, B4 ) && evoker()->rng_objects.void_infusion->trigger() )
         {
           evoker()->buff.void_infusion->trigger();
         }
@@ -5372,10 +5432,16 @@ struct living_flame_damage_t : public living_flame_base_t<evoker_spell_t>
   {
     base_t::execute();
 
-    if ( st_only && rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) )
+    if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.ruby_essence_burst->occur();
+    }
+    else if ( p()->talent.flameshaper.titanic_precision.ok() && crit_any_target &&
+              p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
+    {
+      p()->buff.essence_burst->trigger();
+      p()->proc.titanic_precision_ruby_essence_burst->occur();
     }
   }
 
@@ -5393,14 +5459,6 @@ struct living_flame_damage_t : public living_flame_base_t<evoker_spell_t>
       auto amount = state->result_amount * p()->sets->set( EVOKER_DEVASTATION, MID3, B2 )->effectN( 2 ).percent();
       voidinfused_flame->execute_on_target( state->target, amount );
     }
-
-    if ( p()->talent.flameshaper.titanic_precision.ok() && state->result == RESULT_CRIT &&
-         ( p()->buff.dragonrage->check() ? rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() )
-                                         : p()->roll_essence_burst( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) ) )
-    {
-      p()->buff.essence_burst->trigger();
-      p()->proc.titanic_precision_ruby_essence_burst->occur();
-    }
   }
 };
 
@@ -5410,16 +5468,23 @@ struct living_flame_heal_t : public living_flame_base_t<heals::evoker_heal_t>
   {
   }
 
-  void impact( action_state_t* state ) override
+  void execute() override
   {
-    base_t::impact( state );
+    base_t::execute();
 
-    if ( p()->talent.flameshaper.titanic_precision.ok() && state->result == RESULT_CRIT &&
-         ( p()->buff.dragonrage->check() ? rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() )
-                                         : p()->roll_essence_burst( p()->talent.ruby_essence_burst->effectN( 1 ).percent() ) ) )
+    if ( rng().roll( p()->option.heal_eb_chance ) )
     {
-      p()->buff.essence_burst->trigger();
-      p()->proc.titanic_precision_ruby_essence_burst->occur();
+      if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
+      {
+        p()->buff.essence_burst->trigger();
+        p()->proc.ruby_essence_burst->occur();
+      }
+      else if ( p()->talent.flameshaper.titanic_precision.ok() && crit_any_target &&
+                p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
+      {
+        p()->buff.essence_burst->trigger();
+        p()->proc.titanic_precision_ruby_essence_burst->occur();
+      }
     }
   }
 };
@@ -5817,22 +5882,13 @@ struct azure_strike_base_t : public evoker_spell_t
 
     if ( can_generate_burst )
     {
-      double eb_chance = p()->talent.azure_essence_burst->effectN( 1 ).percent() *
-                         ( 1.0 + p()->buff.inner_flame->check_stack_value() );
-
-      auto crit =
-          ( composite_crit_chance() + composite_target_crit_chance( target ) ) * composite_crit_chance_multiplier();
-
-      if ( p()->talent.azure_essence_burst.ok() && ( p()->buff.dragonrage->up() ||
-                                                    ( p()->specialization() == EVOKER_AUGMENTATION
-                                                          ? p()->get_accumulated_rng( "azure_essence_burst", prd::find_constant( eb_chance ) )->trigger()
-                                                          : p()->roll_essence_burst( eb_chance ) ) ) )
+      if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_AZURE_ESSENCE_BURST ) )
       {
         p()->buff.essence_burst->trigger();
         p()->proc.azure_essence_burst->occur();
       }
-      else if ( p()->talent.flameshaper.titanic_precision.ok() && rng().roll( crit ) &&
-                p()->roll_essence_burst( eb_chance ) )
+      else if ( p()->talent.flameshaper.titanic_precision.ok() && crit_any_target &&
+                p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_AZURE_ESSENCE_BURST ) )
       {
         p()->buff.essence_burst->trigger();
         p()->proc.titanic_precision_azure_essence_burst->occur();
@@ -7182,7 +7238,7 @@ struct living_flame_t : public evoker_spell_t
     return std::max( min_gcd, g );
   }
 
-  void schedule_execute(action_state_t* state) override
+  void schedule_execute( action_state_t* state ) override
   {
     evoker_spell_t::schedule_execute( state );
 
@@ -7212,7 +7268,6 @@ struct living_flame_t : public evoker_spell_t
     damage->execute_on_target( target );
 
     int total_damage_hits = damage->num_targets_hit;
-    int total_heal_hits   = 0;
 
     p()->buff.scarlet_adaptation->expire();
 
@@ -7228,9 +7283,6 @@ struct living_flame_t : public evoker_spell_t
         heal->execute_on_target( p() );
         if ( heal->num_targets_hit > 1 )
           p()->buff.leaping_flames->decrement( heal->num_targets_hit - 1 );
-        for ( int i = 0; i < heal->num_targets_hit; i++ )
-          if ( rng().roll( p()->option.heal_eb_chance ) )
-            total_heal_hits++;
       }
     }
 
@@ -7278,38 +7330,6 @@ struct living_flame_t : public evoker_spell_t
         for ( int i = 0; i < extra_hits_tww3_s4 - set_damage_hits; i++ )
         {
           heal->execute_on_target( p() );
-          if ( rng().roll( p()->option.heal_eb_chance ) )
-            total_heal_hits++;
-        }
-      }
-    }
-
-    if ( p()->talent.ruby_essence_burst.ok() )
-    {
-      double eb_chance =
-          p()->talent.ruby_essence_burst->effectN( 1 ).percent() * ( 1.0 + p()->buff.inner_flame->check_stack_value() );
-
-      for ( int i = 0; i < total_damage_hits; i++ )
-      {
-        if ( p()->buff.dragonrage->up() ||
-             ( p()->specialization() == EVOKER_AUGMENTATION
-                   ? p()->get_accumulated_rng( "ruby_essence_burst", prd::find_constant( eb_chance ) )->trigger()
-                   : p()->roll_essence_burst( eb_chance ) ) )
-        {
-          p()->buff.essence_burst->trigger();
-          p()->proc.ruby_essence_burst->occur();
-        }
-      }
-
-      for ( int i = 0; i < total_heal_hits; i++ )
-      {
-        if ( p()->buff.dragonrage->up() ||
-             ( p()->specialization() == EVOKER_AUGMENTATION
-                   ? p()->get_accumulated_rng( "ruby_essence_burst", prd::find_constant( eb_chance ) )->trigger()
-                   : p()->roll_essence_burst( eb_chance ) ) )
-        {
-          p()->buff.essence_burst->trigger();
-          p()->proc.ruby_essence_burst->occur();
         }
       }
     }
@@ -7834,9 +7854,9 @@ struct unbound_flame_t : public evoker_spell_t
   {
     evoker_spell_t::impact( s );
 
-    auto new_state    = damage->cast_state( damage->get_state() );
-    new_state->target = s->target;
-    damage->target    = s->target;
+    auto new_state         = damage->cast_state( damage->get_state() );
+    new_state->target      = s->target;
+    damage->target         = s->target;
     new_state->iridescence = cast_state( s )->iridescence;
     damage->snapshot_state( new_state, damage->amount_type( new_state ) );
     damage->schedule_execute( new_state );
@@ -8244,8 +8264,7 @@ public:
 
     evoker_augment_t::execute();
 
-    if ( p()->talent.anachronism.ok() &&
-         p()->get_accumulated_rng( "anachronism", prd::find_constant( anachronism_chance ) )->trigger() )
+    if ( p()->talent.anachronism.ok() && rng().roll( anachronism_chance ) )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.anachronism_essence_burst->occur();
@@ -9562,7 +9581,7 @@ evoker_t::evoker_t( sim_t* sim, std::string_view name, race_e r )
     cooldown(),
     gain(),
     proc(),
-    rppm(),
+    rng_objects(),
     uptime(),
     pets( this )
 {
@@ -10382,10 +10401,77 @@ void evoker_t::init_gains()
   gain.energizing_flame     = get_gain( "Energizing Flame" );
 }
 
+constexpr int constexpr_int_ceil( double f )
+{
+  const int i = static_cast<int>( f );
+  return f > i ? i + 1 : i;
+}
+
+template <class T, std::enable_if_t<std::is_arithmetic_v<T>>...>
+constexpr auto constexpr_abs( T const& x ) noexcept
+{
+  return x < 0 ? -x : x;
+}
+
+constexpr double PfromC( double c )
+{
+  double p_proc_on_n       = 0;
+  double p_proc_by_n       = 0;
+  double sum_n_p_proc_on_n = 0;
+
+  int max_fails = constexpr_int_ceil( 1 / c );
+  for ( int n = 1; n <= max_fails; ++n )
+  {
+    p_proc_on_n = std::min( 1.0, n * c ) * ( 1 - p_proc_by_n );
+    p_proc_by_n += p_proc_on_n;
+    sum_n_p_proc_on_n += n * p_proc_on_n;
+  }
+
+  return ( 1 / sum_n_p_proc_on_n );
+}
+
+constexpr double CfromP( double p )
+{
+  if ( p == 0 )
+    return 0;
+
+  double c_upper = p;
+  double c_lower = 0;
+  double c_mid;
+  double p1;
+  double p2 = 1;
+  while ( true )
+  {
+    c_mid = ( c_upper + c_lower ) * 0.5;
+    p1    = PfromC( c_mid );
+    if ( constexpr_abs( p1 - p2 ) <= 0 )
+      break;
+
+    if ( p1 > p )
+    {
+      c_upper = c_mid;
+    }
+    else
+    {
+      c_lower = c_mid;
+    }
+
+    p2 = p1;
+  }
+
+  return c_mid;
+}
+
 void evoker_t::init_rng()
 {
   player_t::init_rng();
-  rppm.void_infusion = get_rppm( "Void Infusion", sets->set( EVOKER_AUGMENTATION, MID3, B4 ) );
+  rng_objects.void_infusion = get_rppm( "Void Infusion", sets->set( EVOKER_AUGMENTATION, MID3, B4 ) );
+
+  rng_objects.essence_burst = get_rng<essence_burst_rng_t>( "essence_burst" );
+  rng_objects.essence_burst->set_chance( essence_burst_source_e::ESSENCE_BURST_RUBY_ESSENCE_BURST,
+                                         CfromP( talent.ruby_essence_burst->effectN( 1 ).percent() ) );
+  rng_objects.essence_burst->set_chance( essence_burst_source_e::ESSENCE_BURST_AZURE_ESSENCE_BURST,
+                                         CfromP( talent.azure_essence_burst->effectN( 1 ).percent() ) );
 }
 
 void evoker_t::init_procs()
@@ -11408,7 +11494,6 @@ void evoker_t::reset()
 
   // clear runtime variables
   last_burnout_attempt = timespan_t::from_seconds( -60 );
-  essence_burst_attempts = 0;
   allies_with_my_ebon.clear_without_callbacks();
   allies_with_my_prescience.clear_without_callbacks();
   allies_with_my_shifting_sands.clear_without_callbacks();
@@ -11877,19 +11962,26 @@ void pets::pet_action_t<T_PET, Base>::apply_pet_action_effects()
     parse_effects( evoker()->buff.unrelenting_siege );
   }
 
-  if ( evoker()->talent.rising_fury_2.enabled() )
-  {
-    parse_effects( evoker()->buff.rising_fury, effect_mask_t( false ).enable( 2, 3 ),
-                   evoker()->talent.rising_fury_2->effectN( 1 ).percent(),
-                   [ this ] { return evoker()->buff.rising_fury->at_max_stacks(); } );
-  }
-
   auto burst_mask    = effect_mask_t( true ).enable( 2, 3 );
   parse_effects( evoker()->buff.essence_burst, burst_mask );
 
   if ( evoker()->talent.duplicate3.enabled() )
   {
     parse_effects( evoker()->buff.duplicate, IGNORE_STACKS );
+  }
+
+  if ( evoker()->talent.rising_fury_2.enabled() )
+  {
+    parse_effects( evoker()->buff.rising_fury, effect_mask_t( false ).enable( 2, 3 ),
+                   evoker()->talent.rising_fury_2->effectN( 1 ).percent(),
+                   [ this ] { return evoker()->buff.rising_fury->at_max_stacks(); } );
+
+    if ( evoker()->talent.rising_fury_3.enabled() )
+    {
+      parse_effects( evoker()->buff.risen_fury, effect_mask_t( false ).enable( 2, 3 ),
+                     evoker()->talent.rising_fury_2->effectN( 1 ).percent(),
+                     [ this ] { return evoker()->buff.risen_fury->at_max_stacks(); } );
+    }
   }
 }
 
