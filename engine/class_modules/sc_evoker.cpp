@@ -5432,22 +5432,30 @@ struct living_flame_damage_t : public living_flame_base_t<evoker_spell_t>
   {
     base_t::execute();
 
-    if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
+    // Every enemy hit is a roll of its own.
+    for ( int i = 0; i < num_targets_hit; i++ )
     {
-      p()->buff.essence_burst->trigger();
-      p()->proc.ruby_essence_burst->occur();
-    }
-    else if ( p()->talent.flameshaper.titanic_precision.ok() && crit_any_target &&
-              p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
-    {
-      p()->buff.essence_burst->trigger();
-      p()->proc.titanic_precision_ruby_essence_burst->occur();
+      if ( p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) )
+      {
+        p()->buff.essence_burst->trigger();
+        p()->proc.ruby_essence_burst->occur();
+      }
     }
   }
 
   void impact( action_state_t* state ) override
   {
     base_t::impact( state );
+
+    // Titanic Precision rolls once more for every crit, at its normal chance during Dragonrage.
+    if ( p()->talent.flameshaper.titanic_precision.ok() && state->result == RESULT_CRIT &&
+         ( p()->buff.dragonrage->check()
+               ? rng().roll( p()->talent.ruby_essence_burst->effectN( 1 ).percent() )
+               : p()->rng_objects.essence_burst->trigger( ESSENCE_BURST_RUBY_ESSENCE_BURST ) ) )
+    {
+      p()->buff.essence_burst->trigger();
+      p()->proc.titanic_precision_ruby_essence_burst->occur();
+    }
 
     if ( chrono_flame )
     {
