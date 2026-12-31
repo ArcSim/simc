@@ -1294,6 +1294,8 @@ struct simplified_player_t : public player_t
 struct essence_burst_rng_t : public accumulated_rng_t
 {
   double stored_chance;
+  // Augmentation's Azure Strike has a count of its own.
+  double stored_azure_chance;
   std::array<double, essence_burst_source_e::ESSENCE_BURST_MAX> chances;
 
   essence_burst_rng_t( std::string_view name, player_t* p );
@@ -1310,6 +1312,8 @@ struct essence_burst_rng_t : public accumulated_rng_t
   {
     accumulated_rng_t::reset( reset_type );
     stored_chance = 0.0;
+    if ( reset_type != reset_type_e::COMBAT )
+      stored_azure_chance = 0.0;
   }
 
   int trigger( essence_burst_source_e burst_type );
@@ -1960,7 +1964,7 @@ struct evoker_t : public player_t
 };
 
 essence_burst_rng_t::essence_burst_rng_t( std::string_view name, player_t* p )
-  : accumulated_rng_t( name, p, 0.0 ), stored_chance( 0.0 ), chances()
+  : accumulated_rng_t( name, p, 0.0 ), stored_chance( 0.0 ), stored_azure_chance( 0.0 ), chances()
 {
   range::fill( chances, 0.0 );
 }
@@ -1979,6 +1983,16 @@ int essence_burst_rng_t::trigger( essence_burst_source_e burst_type )
   {
     player->sim->print_debug( "Accumulated RNG: {}, guaranteed proc.", name() );
     return ARNG_GUARANTEED;
+  }
+
+  if ( burst_type == ESSENCE_BURST_AZURE_ESSENCE_BURST && p()->specialization() == EVOKER_AUGMENTATION )
+  {
+    stored_azure_chance += chances[ burst_type ];
+    if ( !player->rng().roll( stored_azure_chance ) )
+      return ARNG_FAIL;
+
+    stored_azure_chance = 0.0;
+    return ARNG_SUCCESS;
   }
 
   stored_chance += chances[ burst_type ];
@@ -8216,7 +8230,8 @@ public:
 
     evoker_augment_t::execute();
 
-    if ( p()->talent.anachronism.ok() && rng().roll( anachronism_chance ) )
+    if ( p()->talent.anachronism.ok() &&
+         p()->get_accumulated_rng( "anachronism", prd::find_constant( anachronism_chance ) )->trigger() )
     {
       p()->buff.essence_burst->trigger();
       p()->proc.anachronism_essence_burst->occur();
