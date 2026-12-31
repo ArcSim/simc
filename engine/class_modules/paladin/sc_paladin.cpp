@@ -4012,11 +4012,10 @@ void paladin_t::apply_action_effects( action_t* a ) {
     aw_effect_mask.disable( 11 );
 
   action->parse_effects( buffs.avenging_wrath, aw_effect_mask, IGNORE_STACKS );
-  // holy_power_consumer_t handles cost and consumption. Ret's damage effect lists only the cleave,
-  // so apply it to the primary hit and let the delayed cleave use its cast-time snapshot.
+  // holy_power_consumer_t handles cost and consumption. Of Hammer of Light only the cleave gets the damage
+  // bonus, not the primary hit (spell data and logs). The delayed cleave uses its cast-time snapshot.
   action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ),
-                         affect_list_t( 2 ).add_spell( spells.templar.hammer_of_light_driver->id() )
-                                           .remove_spell( spells.templar.hammer_of_light->id() ) );
+                         affect_list_t( 2 ).remove_spell( spells.templar.hammer_of_light->id() ) );
 
   // Hero talents
   // Retribution loses a stack when a hit lands, see judgment_base_t::impact
