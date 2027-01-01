@@ -7632,6 +7632,12 @@ namespace fabled
 // 1328946 Driver
 void readiness( special_effect_t& effect )
 {
+  // The driver lists the spell on the button. These two actions are made from another spell of the same cooldown.
+  static const std::vector<std::pair<unsigned, unsigned>> buttons = { { 1219480, 114050 },     // Ascendance (Elemental)
+                                                                      { 430014, 442726 } };  // Malevolence
+  // On the list, but its cooldown is not shorter in the PTR logs
+  static const unsigned grimoire_imp_lord = 1276452;
+
   effect.player->register_init_finished_callback( [ &effect ]( player_t* ) {
     for ( auto action : effect.player->action_list )
     {
@@ -7659,7 +7665,12 @@ void readiness( special_effect_t& effect )
         if ( !is_cdr )
           continue;
 
-        if ( action->data().affected_by_all( eff ) && action->cooldown )
+        bool affected = action->data().affected_by_all( eff ) && action->data().id() != grimoire_imp_lord;
+
+        if ( auto it = range::find( buttons, action->data().id(), &std::pair<unsigned, unsigned>::first ); it != buttons.end() )
+          affected = effect.player->find_spell( it->second )->affected_by_all( eff );
+
+        if ( affected && action->cooldown )
         {
           effect.player->sim->print_debug( "{} {} recharge rate modified by {}% by {}", effect.player->name(), *action,
                                            eff.base_value(), eff );
