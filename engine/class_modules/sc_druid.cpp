@@ -8243,6 +8243,12 @@ struct shooting_stars_t : public druid_spell_t
     }
   }
 
+  // seen in game: the stars of one tick land one by one, up to half a second after their travel time
+  timespan_t travel_time() const override
+  {
+    return druid_spell_t::travel_time() + rng().range( 0_ms, 500_ms );
+  }
+
   void impact( action_state_t* s ) override
   {
     druid_spell_t::impact( s );
