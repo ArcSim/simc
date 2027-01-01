@@ -3726,6 +3726,15 @@ void priest_t::create_buffs()
 
   if ( talents.voidweaver.entropic_rift.ok() || talents.voidweaver.void_torrent.ok() )
   {
+    // BUG: Shadow Priest lowers Quickened Pulse from 20% to 13%. Ingame only Shadow Word: Pain follows, Entropic Rift
+    // keeps the talent's own value.
+    if ( bugs && specialization() == PRIEST_SHADOW && talents.voidweaver.quickened_pulse.ok() )
+    {
+      auto driver = dbc->spell( talents.voidweaver.entropic_rift_driver->id() );
+      auto talent = dbc->spell( talents.voidweaver.quickened_pulse->id() );
+      buffs.entropic_rift->set_period( driver->effectN( 1 ).period() * ( 1.0 + talent->effectN( 2 ).percent() ) );
+    }
+
     buffs.entropic_rift->set_refresh_behavior( buff_refresh_behavior::DURATION )
         ->set_tick_zero( false )
         ->set_tick_on_application( false )
