@@ -7628,6 +7628,49 @@ void venomfang( special_effect_t& effect )
 }  // namespace bite_of_zuljan
 namespace fabled
 {
+// What the effects with "your hits have a chance" react to in the PTR logs: a button press, an auto attack, the tick of a debuff, and any
+// other hit only when its own spell carries "Not a Proc". Class modules that set not_a_proc for every ability do not count here.
+bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
+{
+  if ( !s || !s->action->data().ok() )
+    return type != TRIGGER_ACTION_PROC;
+
+  const action_t* a = s->action;
+
+  // The button press itself, made by SimC as a hit of another press: Void Shot (Aimed Shot), Dreamsurge (Starsurge).
+  // Twin Flame and Doom Winds have no press and no flag, and still set them off in the logs.
+  for ( unsigned id : { 1326251u, 1320129u, 1265980u, 469270u } )
+    if ( a->data().id() == id )
+      return true;
+
+  if ( type == TRIGGER_ACTION_PROC )
+    return false;
+
+  // Lava Burst, Execute Off-Hand, Immolation Aura, Howling Blast (Season 3 set): the hit is a spell of its own in game
+  for ( unsigned id : { 51505u, 163558u, 258922u, 1325671u } )
+    if ( a->data().id() == id )
+      return false;
+
+  if ( a->data().flags( spell_attribute::SX_NOT_A_PROC ) || !( a->proc || a->background ) )
+    return true;
+
+  if ( s->proc_type() == PROC1_PERIODIC )
+    return !( a->treat_as_periodic && a->dot_duration == 0_ms );
+
+  // Psychic Link: a hit of another hit, the general check misses it because its spell has no damage class
+  if ( !a->not_a_proc )
+    return false;
+
+  // Fervor of Battle's free Slam and Heroic Strike
+  if ( a->data().id() == 1464 || a->data().id() == 1269383 )
+    return false;
+
+  bool from_ability_flag = a->data().flags( spell_attribute::SX_ABILITY ) && a->trigger_gcd == 0_ms &&
+                           ( a->player->type == WARRIOR || a->player->type == DEATH_KNIGHT || a->player->type == WARLOCK );
+
+  return !from_ability_flag;
+}
+
 
 // 1328946 Driver
 void readiness( special_effect_t& effect )
@@ -7747,6 +7790,13 @@ void critical_overpower( special_effect_t& effect )
           heal->execute_on_target( t, amount );
       } );
 
+  effect.set_can_proc_from_procs( true );
+  effect.player->callbacks.register_callback_trigger_function(
+      effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
+      []( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e type ) {
+        return can_trigger_fabled( s, type );
+      } );
+
   new dbc_proc_callback_t( effect.player, effect );
 }
 
@@ -7763,10 +7813,11 @@ void reaping( special_effect_t& effect )
 
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t*,
-                            proc_trigger_type_e ) {
-        return t->health_percentage() <= health_threshold;
+      [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t* s,
+                            proc_trigger_type_e type ) {
+        return t->health_percentage() <= health_threshold && can_trigger_fabled( s, type );
       } );
+  effect.set_can_proc_from_procs( true );
 
   auto dmg_multiplier  = effect.driver()->effectN( 2 ).percent();
   auto heal_multiplier = effect.driver()->effectN( 3 ).percent();
