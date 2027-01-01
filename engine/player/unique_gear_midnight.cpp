@@ -7748,6 +7748,10 @@ void readiness( special_effect_t& effect )
         if ( auto it = range::find( buttons, action->data().id(), &std::pair<unsigned, unsigned>::first ); it != buttons.end() )
           affected = effect.player->find_spell( it->second )->affected_by_all( eff );
 
+        // A label only reaches regular cooldowns. A cooldown stored as charges needs an effect for its category.
+        if ( eff.subtype() == A_MOD_RECHARGE_RATE_LABEL && action->data().charge_cooldown() > 0_ms )
+          affected = false;
+
         if ( affected && action->cooldown )
         {
           effect.player->sim->print_debug( "{} {} recharge rate modified by {}% by {}", effect.player->name(), *action,
