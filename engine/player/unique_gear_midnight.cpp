@@ -6437,6 +6437,29 @@ void celestial_earthshaper( special_effect_t& effect )
 
 namespace armors
 {
+// Visored Helm of Decimation
+// 1312102 Driver, e1: crit
+// 1319568 Triangulating Targets, 3 stacks
+// 1319570 Crit buff, 15 s
+void visored_helm_of_decimation( special_effect_t& effect )
+{
+  auto crit = create_buff<stat_buff_t>( effect.player, effect.player->find_spell( 1319570 ) )
+                  ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) );
+
+  auto stacks = create_buff<buff_t>( effect.player, effect.player->find_spell( 1319568 ) );
+  stacks->set_stack_change_callback( [ crit ]( buff_t* b, int, int new_ ) {
+    if ( new_ >= b->max_stack() )
+    {
+      crit->trigger();
+      make_event( *b->sim, [ b ] { b->expire(); } );
+    }
+  } );
+
+  effect.custom_buff = stacks;
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // Eternal Voidsong Chain
 // 1271211 Driver
 // 1271226 DoT
@@ -7984,6 +8007,7 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1312102, armors::visored_helm_of_decimation );
   register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1319390, trinkets::cosmic_communicator );
   register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
