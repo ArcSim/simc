@@ -289,6 +289,7 @@ struct warlock_t : public parse_player_effects_t
 public:
   player_t* havoc_target;
   std::vector<action_t*> havoc_spells; // Used for smarter target cache invalidation.
+  player_t* oculi_target; // Enemy the Demonic Oculi keep, see update_oculi_target()
   player_t* haunt_target; // Used for tracking the current haunt target
   int last_soc_compounding_horror_stacks; // Compounding Horror stacks present when the last SoC cast completed
   std::vector<event_t*> wild_imp_spawns; // Used for tracking incoming imps from HoG TODO: Is this still needed with faster spawns?
@@ -1236,6 +1237,8 @@ public:
   void create_pets() override;
   std::string create_profile( save_e ) override;
   void copy_from( player_t* source ) override;
+  void update_oculi_target( player_t* target, bool explicit_target );
+  bool has_dead_oculi_target() const;
   resource_e primary_resource() const override { return RESOURCE_MANA; }
   role_e primary_role() const override { return ROLE_SPELL; }
   stat_e convert_hybrid_stat( stat_e s ) const override;
