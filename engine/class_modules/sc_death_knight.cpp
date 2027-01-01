@@ -5606,6 +5606,16 @@ struct nazgrim_pet_t final : public horseman_pet_t
       impact_action = scourge_strike_shadow;
     }
 
+    void update_ready( timespan_t cd_duration ) override
+    {
+      // In game he often stands by for a beat or more with the strike ready. The time between two strikes in logs
+      // (3.2 to 7.3 seconds) fits a random wait of up to 7 seconds that runs next to the 3 second cooldown.
+      // The 7 seconds are fitted to logs, they are not in the spell data.
+      cd_duration = std::max( cooldown_duration(), rng().range( 0_s, 7_s ) );
+
+      horseman_melee_t::update_ready( cd_duration );
+    }
+
   private:
     propagate_const<action_t*> scourge_strike_shadow;
   };
