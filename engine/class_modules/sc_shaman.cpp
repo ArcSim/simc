@@ -4641,8 +4641,8 @@ struct lightning_rod_damage_t : public shaman_spell_t
   lightning_rod_damage_t( shaman_t* p ) :
     shaman_spell_t( "lightning_rod", p, p->find_spell( 197568 ) )
   {
-    background = true;
-    may_crit = false;
+    background = proc = true;
+    may_crit = callbacks = false;
   }
 
   void init() override
@@ -9232,7 +9232,7 @@ struct doom_winds_damage_t : public shaman_attack_t
   doom_winds_damage_t( shaman_t* player, unsigned t ) :
     shaman_attack_t( ::action_name( "doom_winds_damage", t ), player, player->find_spell( 469270 ), t )
   {
-    background = true;
+    background = not_a_proc = true;
     aoe = -1;
     reduced_aoe_targets = 5.0;
   }
