@@ -2902,16 +2902,9 @@ void darkglare_t::demise()
       if ( o()->talents.malefic_grasp.ok() )
         o()->buffs.malefic_grasp_override->trigger( as<int>( o()->talents.malefic_grasp->effectN( 1 ).base_value() ) );
 
-      // NOTE: 2026-12-08 Darkglare Presence expires when one darkglare despawns, even if any other darkglare is still present (bug)
-      if ( o()->bugs )
-      {
+      // Darkglare Presence stays until the last active darkglare despawns
+      if ( o()->warlock_pet_list.darkglares.n_active_pets() <= 1 )
         o()->buffs.darkglare_presence->expire();
-      }
-      else
-      {
-        if ( o()->warlock_pet_list.darkglares.n_active_pets() <= 1 )
-          o()->buffs.darkglare_presence->expire();
-      }
     }
     else
     {
