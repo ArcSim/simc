@@ -3241,9 +3241,10 @@ struct kill_command_wildspeaker_t: public hunter_pet_attack_t<dire_critter_t>
 
     double bonus = o()->talents.alpha_predator->effectN( 4 ).percent();
 
-    if ( o()->buffs.howl_of_the_pack_leader_wyvern->check()
+    // In game only the pets' own hit (83381) gets Pack Mentality, this one (1232922) is the same size with and without a beast ready.
+    if ( !o()->bugs && ( o()->buffs.howl_of_the_pack_leader_wyvern->check()
       || o()->buffs.howl_of_the_pack_leader_boar->check()
-      || o()->buffs.howl_of_the_pack_leader_bear->check() )
+      || o()->buffs.howl_of_the_pack_leader_bear->check() ) )
     {
       bonus += o()->talents.pack_mentality->effectN( 1 ).percent();
     }
