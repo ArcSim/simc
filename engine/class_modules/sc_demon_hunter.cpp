@@ -2291,25 +2291,17 @@ public:
     ab::parse_effects( dh()->buff.demonsurge );
     ab::parse_effects( dh()->buff.voidsurge );
 
-    // Void Metamorphosis only modifies effects #3 and #4 of Blind Focus
-    auto blind_focus_mask = effect_mask_t( true );
-    if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
-    {
-      ab::parse_effects( dh()->talent.scarred.blind_focus, effect_mask_t( false ).enable( 1, 2 ), PARSE_PASSIVE );
-      blind_focus_mask.disable( 1, 2 );
-    }
-
-    ab::parse_effects( dh()->talent.scarred.blind_focus, blind_focus_mask, [ this ]( double v ) {
+    ab::parse_effects( dh()->talent.scarred.blind_focus, effect_mask_t( false ).enable( 1, 2 ), [ this ]( double v ) {
+      if ( dh()->specialization() == DEMON_HUNTER_HAVOC && dh()->buff.metamorphosis->check() )
+      {
+        v *= 1.0 + dh()->spec.metamorphosis_buff->effectN( 13 ).percent();
+      }
+      return v;
+    } );
+    ab::parse_effects( dh()->talent.scarred.blind_focus, effect_mask_t( false ).enable( 3, 4 ), [ this ]( double v ) {
       if ( dh()->buff.metamorphosis->check() )
       {
-        if ( dh()->specialization() == DEMON_HUNTER_DEVOURER )
-        {
-          v *= 1.0 + dh()->spec.void_metamorphosis->effectN( 16 ).percent();
-        }
-        else
-        {
-          v *= 1.0 + dh()->spec.metamorphosis_buff->effectN( 13 ).percent();
-        }
+        v *= 1.0 + dh()->spec.void_metamorphosis->effectN( 16 ).percent();
       }
       return v;
     } );
@@ -5764,7 +5756,6 @@ struct the_hunt_dot_t : public demon_hunter_spell_t
     if ( p->specialization() == DEMON_HUNTER_DEVOURER && p->talent.scarred.demonic_intensity->ok() )
     {
       add_parse_entry( ta_multiplier_effects )
-          .set_buff( p->buff.metamorphosis )
           .set_value( p->talent.scarred.demonic_intensity->effectN( 2 ).percent() )
           .set_eff( &p->talent.scarred.demonic_intensity->effectN( 2 ) )
           .set_note( "Scripted effect" )
@@ -5796,7 +5787,6 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
       if ( p->specialization() == DEMON_HUNTER_DEVOURER && p->talent.scarred.demonic_intensity->ok() )
       {
         add_parse_entry( da_multiplier_effects )
-            .set_buff( p->buff.metamorphosis )
             .set_value( p->talent.scarred.demonic_intensity->effectN( 2 ).percent() )
             .set_eff( &p->talent.scarred.demonic_intensity->effectN( 2 ) )
             .set_note( "Scripted effect" )
@@ -5821,7 +5811,7 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
       }
 
       if ( s->chain_target == 0 && dh()->specialization() == DEMON_HUNTER_DEVOURER &&
-           dh()->talent.scarred.violent_transformation->ok() )
+           dh()->talent.scarred.violent_transformation->ok() && sim->dbc->wowv() < wowv_t( 12, 2, 0 ) )
         // only resets one charge of Soul Immo
         // 10/06/2026 still refunds one charge on 12.1.5 even though developer notes say it should not
         dh()->cooldown.soul_immolation->reset( false, 1 );
@@ -5851,8 +5841,8 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
   {
     // The Hunt charges to its target, so the leap scales with distance. A Devourer that opens
     // distance with Vengeful Retreat first stays airborne long enough to enter Metamorphosis
-    // mid-leap, so the impact lands during Meta and is empowered by Demonic Intensity just like
-    // Predator's Wake. In melee, and for other specs, the flat short travel is kept.
+    // mid-leap, so the impact lands during Meta just like Predator's Wake. In melee, and for other
+    // specs, the flat short travel is kept.
     if ( dh()->specialization() == DEMON_HUNTER_DEVOURER && dh()->buff.vengeful_retreat_move->check() )
     {
       const double distance = dh()->buff.vengeful_retreat_move->distance_moved;
@@ -6118,9 +6108,9 @@ struct consume_t : public consume_base_t
   {
     star_remnant_t( util::string_view n, demon_hunter_t* p ) : base_t( n, p, p->set_bonuses.star_remnant_damage )
     {
-      background          = true;
       aoe                 = -1;
       reduced_aoe_targets = p->spec.collapsing_star_spell->effectN( 1 ).base_value();
+      base_aoe_multiplier = p->spec.collapsing_star_spell->effectN( 2 ).percent();
       base_multiplier *= p->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 1 ).percent();
     }
 
@@ -6134,27 +6124,6 @@ struct consume_t : public consume_base_t
       }
 
       return cm;
-    }
-
-    double composite_da_multiplier( const action_state_t* s ) const override
-    {
-      double m = base_t::composite_da_multiplier( s );
-
-      if ( s->chain_target != 0 )
-      {
-        m *= dh()->spec.collapsing_star_spell->effectN( 2 ).percent();
-      }
-
-      return m;
-    }
-
-    void execute() override
-    {
-      base_t::execute();
-
-      dh()->spawn_soul_fragment(
-          dh()->proc.soul_fragment_from_star_fragments, soul_fragment::LESSER,
-          as<unsigned>( dh()->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 2 ).base_value() ) );
     }
   };
 
@@ -6186,6 +6155,9 @@ struct consume_t : public consume_base_t
     {
       dh()->buff.star_remnant->decrement();
       star_remnant->execute_on_target( target );
+      dh()->spawn_soul_fragment(
+          dh()->proc.soul_fragment_from_consume, soul_fragment::LESSER,
+          as<unsigned>( dh()->sets->set( DEMON_HUNTER_DEVOURER, MID3, B4 )->effectN( 2 ).base_value() ) );
     }
   }
 
