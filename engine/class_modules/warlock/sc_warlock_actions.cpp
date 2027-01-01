@@ -422,11 +422,13 @@ using namespace helpers;
             {
               // NOTE: 2026-03-17 Explosion damage is bugged and may not occur on instantiated content for some triggers (bug)
               // It seems that having the GoSac buff prevents these bugs
+              // NOTE: 2027-01-01 Rain of Fire only loses the explosion while the enemy the Oculi keep is dead (bug)
               if ( p()->bugs && !p()->buffs.grimoire_of_sacrifice->check()
                     && ( ( this->id == p()->talents.chaos_bolt->id() && p()->eye_explosion_instanced_bug_cb )
                       || ( this->id == p()->hero.ruination_cast->id() && destruction() && p()->eye_explosion_instanced_bug_cb )
                       || ( this->id == p()->talents.shadowburn->id() && p()->eye_explosion_instanced_bug_sb )
-                      || ( this->id == p()->talents.rain_of_fire->id() && p()->eye_explosion_instanced_bug_rof ) ) )
+                      || ( this->id == p()->talents.rain_of_fire->id() && p()->eye_explosion_instanced_bug_rof &&
+                           p()->has_dead_oculi_target() ) ) )
               {
                 // Even if the explosion damage does not occur, the Mind's Eyes buff is still granted and the Demonic Oculi still expire
                 if ( p()->hero.minds_eyes.ok() )
@@ -5137,7 +5139,10 @@ using namespace helpers;
       }
 
       if ( p()->hero.diabolic_oculi.ok() )
+      {
+        p()->update_oculi_target( target, true );
         p()->buffs.demonic_oculi->trigger();
+      }
 
       // NOTE: 2026-03-17 Rancora-empowered Havoc copies behave as if +0.20 were added to the Havoc coefficient before only one 1.20x bonus, instead
       // of applying the second 1.20x multiplicatively to the final damage (bug). To emulate that behavior, temporarily rescale 'base_aoe_multiplier'
@@ -5379,7 +5384,10 @@ using namespace helpers;
       {
         // NOTE: 2026-03-17 Demonic Oculi stack buff is obtained after the explosion for RoF (bug?)
         if ( p()->bugs )
-          make_event( *sim, 1_ms, [ this ] { p()->buffs.demonic_oculi->trigger(); } );
+          make_event( *sim, 1_ms, [ this, rof_target ] {
+            p()->update_oculi_target( rof_target, false );
+            p()->buffs.demonic_oculi->trigger();
+          } );
         else
           p()->buffs.demonic_oculi->trigger();
       }
@@ -5633,7 +5641,10 @@ using namespace helpers;
     void execute() override
     {
       if ( p()->hero.diabolic_oculi.ok() )
+      {
+        p()->update_oculi_target( target, true );
         p()->buffs.demonic_oculi->trigger();
+      }
 
       // NOTE: 2026-12-14 On Rancora-empowered Havoc copies, the second Touch of Rancora 20% damage bonus is not reduced by the Havoc coefficient (bug).
       // To emulate that behavior, temporarily rescale 'base_aoe_multiplier' from: 0.50 -> 0.5714 and 0.60 -> 0.6571; so that execute() produces final

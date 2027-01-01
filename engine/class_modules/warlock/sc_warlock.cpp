@@ -298,6 +298,7 @@ warlock_t::warlock_t( sim_t* sim, util::string_view name, race_e r )
   : parse_player_effects_t( sim, WARLOCK, name, r ),
     havoc_target( nullptr ),
     havoc_spells(),
+    oculi_target( nullptr ),
     diabolic_ritual( 0 ),
     demonic_art_buff_replaced( false ),
     pet_periodic_update_shared_offset(),
@@ -710,6 +711,22 @@ std::string warlock_t::create_profile( save_e stype )
   }
 
   return profile_str;
+}
+
+// Demonic Oculi keep the enemy they had before for as long as it lives. Once it is dead, a spell cast at an enemy gives them a new
+// one, Rain of Fire does not. With Grimoire of Sacrifice they look for a new enemy every time.
+void warlock_t::update_oculi_target( player_t* target, bool explicit_target )
+{
+  if ( buffs.demonic_oculi->check() )
+    return;
+
+  if ( !oculi_target || buffs.grimoire_of_sacrifice->check() || ( explicit_target && oculi_target->is_sleeping() ) )
+    oculi_target = target;
+}
+
+bool warlock_t::has_dead_oculi_target() const
+{
+  return oculi_target && oculi_target->is_sleeping();
 }
 
 void warlock_t::copy_from( player_t* source )

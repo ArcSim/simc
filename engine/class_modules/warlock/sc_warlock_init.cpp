@@ -1927,6 +1927,7 @@ namespace warlock
     warlock_pet_list.active = nullptr;
     havoc_target = nullptr;
     haunt_target = nullptr;
+    oculi_target = nullptr;
     last_soc_compounding_horror_stacks = 0;
     wild_imp_spawns.clear();
     diabolic_ritual = rng().range( 0, 3 );
