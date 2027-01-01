@@ -7628,6 +7628,38 @@ void venomfang( special_effect_t& effect )
 }  // namespace bite_of_zuljan
 namespace fabled
 {
+// Enhancement hits that share a spell with a button or with each other, as the PTR logs have them: 1 sets the effects off, -1 never does,
+// 0 has no rule of its own.
+int enhancement_hit( const action_state_t* s )
+{
+  const action_t* a = s->action;
+
+  if ( a->player->specialization() != SHAMAN_ENHANCEMENT )
+    return 0;
+
+  auto made_by = [ a ]( util::string_view suffix ) {
+    return a->name_str.size() > suffix.size() &&
+           a->name_str.compare( a->name_str.size() - suffix.size(), suffix.size(), suffix.data(), suffix.size() ) == 0;
+  };
+
+  switch ( a->data().id() )
+  {
+    // Doom Winds: the hit at the moment it starts never does, the later ones do
+    case 469270:
+    {
+      const buff_t* doom_winds = buff_t::find( a->player, "doom_winds" );
+      return doom_winds && doom_winds->elapsed( a->sim->current_time() ) <= 0_ms ? -1 : 1;
+    }
+    // Lightning Bolt, Chain Lightning, Tempest: the bolt of Primordial Storm never does, one thrown by Windstrike does
+    case 188196:
+    case 188443:
+    case 452201:
+      return made_by( "_ps" ) ? -1 : made_by( "_ti" ) ? 1 : 0;
+    default:
+      return 0;
+  }
+}
+
 // What the effects with "your hits have a chance" react to in the PTR logs: a button press, an auto attack, the tick of a debuff, and any
 // other hit only when its own spell carries "Not a Proc". Class modules that set not_a_proc for every ability do not count here.
 bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
@@ -7636,6 +7668,9 @@ bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
     return type != TRIGGER_ACTION_PROC;
 
   const action_t* a = s->action;
+
+  if ( int rule = enhancement_hit( s ) )
+    return rule > 0;
 
   // The button press itself, made by SimC as a hit of another press: Void Shot (Aimed Shot), Dreamsurge (Starsurge).
   // Twin Flame and Doom Winds have no press and no flag, and still set them off in the logs.
@@ -7757,7 +7792,10 @@ void chronosurge( special_effect_t& effect )
         if ( !s || s->result_amount <= 0 )
           return false;
 
-        return enhancement ? range::contains( enhancement_hits, s->action->id ) : can_trigger_fabled( s, type );
+        if ( enhancement )
+          return enhancement_hit( s ) >= 0 && range::contains( enhancement_hits, s->action->id );
+
+        return can_trigger_fabled( s, type );
       } );
 
   effect.set_can_proc_from_procs( true );
