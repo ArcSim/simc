@@ -7753,19 +7753,18 @@ void chronosurge( special_effect_t& effect )
 
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      [ enhancement ]( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e ) {
+      [ enhancement ]( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e type ) {
         if ( !s || s->result_amount <= 0 )
           return false;
 
-        return !enhancement || range::contains( enhancement_hits, s->action->id );
+        return enhancement ? range::contains( enhancement_hits, s->action->id ) : can_trigger_fabled( s, type );
       } );
+
+  effect.set_can_proc_from_procs( true );
 
   // The list decides alone: Tempest rolls although it lacks the class ability flag
   if ( enhancement )
-  {
-    effect.set_can_proc_from_procs( true );
     effect.set_can_only_proc_from_class_abilities( false );
-  }
 
   new dbc_proc_callback_t( effect.player, effect );
 }
