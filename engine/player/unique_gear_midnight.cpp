@@ -6297,6 +6297,22 @@ void midnights_edge( special_effect_t& effect )
   effect.execute_action = new midnights_edge_t( effect, passive_driver );
 }
 
+// Extirpator's Ruinous Greatspear
+// 1312105 Driver, e1: damage, e2: further targets
+// 1319620 Damage, its own amount is 0
+void extirpators_ruinous_greatspear( special_effect_t& effect )
+{
+  auto damage = create_proc_action<generic_proc_t>( "reorigination_strike", effect, effect.player->find_spell( 1319620 ) );
+
+  // With two of them each one procs by itself, and every strike deals the damage of both
+  double amount       = effect.driver()->effectN( 1 ).average( effect ) * role_mult( effect );
+  damage->base_dd_min = damage->base_dd_max = std::max( 0.0, damage->base_dd_min ) + amount;
+
+  effect.execute_action = damage;
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // Echoes of Midnight
 // 1323362 Driver, e1: damage per tick
 // 1323699 Missile
@@ -7948,6 +7964,7 @@ void register_special_effects()
   register_special_effect( 1318080, DISABLED_EFFECT ); // Midnight's Edge Passive
   register_special_effect( 1318086, weapons::midnights_edge, true );  // Midnight's Edge Active
   register_special_effect( 1323362, weapons::echoes_of_midnight );
+  register_special_effect( 1312105, weapons::extirpators_ruinous_greatspear );
   register_special_effect( 1323468, DISABLED_EFFECT );  // Vestiges of the Void 2pc, handled by echoes_of_midnight
   register_special_effect( 1323376, weapons::celestial_earthshaper );
   reset_version_check();
