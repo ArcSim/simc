@@ -5625,6 +5625,63 @@ void overloaded_titancore( special_effect_t& effect )
   new dbc_proc_callback_t( effect.player, effect );
 }
 
+// Prototype Pocket Forge
+// 1319405 Driver, e1: damage of one beam tick, e2: damage of the blast
+// 1324165 Focused Beam, a tick every 1 s for 4 s
+// 1324190 Arcane Forgeblast damage
+void prototype_pocket_forge( special_effect_t& effect )
+{
+  struct arcane_forgeblast_t : public generic_proc_t
+  {
+    arcane_forgeblast_t( const special_effect_t& e )
+      : generic_proc_t( e, "arcane_forgeblast", e.player->find_spell( 1324190 ) )
+    {
+      aoe                 = -1;
+      reduced_aoe_targets = 8;
+      full_amount_targets = 1;
+      base_dd_min = base_dd_max = e.driver()->effectN( 2 ).average( e ) * role_mult( e );
+    }
+  };
+
+  struct focused_beam_t : public generic_proc_t
+  {
+    focused_beam_t( const special_effect_t& e ) : generic_proc_t( e, "focused_beam", e.player->find_spell( 1324165 ) )
+    {
+      base_td       = e.driver()->effectN( 1 ).average( e ) * role_mult( e );
+      tick_may_crit = false;
+    }
+  };
+
+  struct prototype_pocket_forge_t : public generic_proc_t
+  {
+    action_t* blast;
+    action_t* beam;
+
+    prototype_pocket_forge_t( const special_effect_t& e )
+      : generic_proc_t( e, "prototype_pocket_forge", e.driver() ),
+        blast( create_proc_action<arcane_forgeblast_t>( "arcane_forgeblast", e ) ),
+        beam( create_proc_action<focused_beam_t>( "focused_beam", e ) )
+    {
+      cooldown->duration = 0_ms;
+      add_child( blast );
+      add_child( beam );
+    }
+
+    void execute() override
+    {
+      // The player picks the mode. Assume the beam on one target, the blast on more.
+      if ( sim->target_non_sleeping_list.size() > 1 )
+        blast->execute_on_target( target );
+      else
+        beam->execute_on_target( target );
+    }
+  };
+
+  effect.execute_action = create_proc_action<prototype_pocket_forge_t>( "prototype_pocket_forge", effect );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // World Soul's Fleeting Splinter
 // 1324896 Driver
 // 1325815 Soul-Splinter trigger cooldown buff
@@ -7927,6 +7984,7 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1319390, trinkets::cosmic_communicator );
   register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
   register_special_effect( 1319472, DISABLED_EFFECT );  // Prism of the Endless Cosmos' values
