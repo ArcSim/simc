@@ -5056,9 +5056,7 @@ struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
     aoe = -1;
     reduced_aoe_targets = data().effectN( 4 ).base_value();
 
-    if ( p->talent.merciless_claws.ok() )
-      bleed_mul = p->talent.merciless_claws->effectN( 1 ).percent();
-
+    // seen in game: no bonus from merciless claws against bleeding targets, although the tooltip has it
     shadow = p->get_secondary_action<void_slash_shadow_t>( "void_slash_shadow" );
     add_child( shadow );
   }
