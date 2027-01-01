@@ -6346,22 +6346,6 @@ void midnights_edge( special_effect_t& effect )
   effect.execute_action = new midnights_edge_t( effect, passive_driver );
 }
 
-// Extirpator's Ruinous Greatspear
-// 1312105 Driver, e1: damage, e2: further targets
-// 1319620 Damage, its own amount is 0
-void extirpators_ruinous_greatspear( special_effect_t& effect )
-{
-  auto damage = create_proc_action<generic_proc_t>( "reorigination_strike", effect, effect.player->find_spell( 1319620 ) );
-
-  // With two of them each one procs by itself, and every strike deals the damage of both
-  double amount       = effect.driver()->effectN( 1 ).average( effect ) * role_mult( effect );
-  damage->base_dd_min = damage->base_dd_max = std::max( 0.0, damage->base_dd_min ) + amount;
-
-  effect.execute_action = damage;
-
-  new dbc_proc_callback_t( effect.player, effect );
-}
-
 // Echoes of Midnight
 // 1323362 Driver, e1: damage per tick
 // 1323699 Missile
@@ -6433,33 +6417,24 @@ void celestial_earthshaper( special_effect_t& effect )
   new dbc_proc_callback_t( effect.player, effect );
 }
 
-}  // namespace weapons
-
-namespace armors
+// 1312105 Driver
+// 1319620 Damage
+void extirpators_ruinous_greatspear( special_effect_t& effect )
 {
-// Visored Helm of Decimation
-// 1312102 Driver, e1: crit
-// 1319568 Triangulating Targets, 3 stacks
-// 1319570 Crit buff, 15 s
-void visored_helm_of_decimation( special_effect_t& effect )
-{
-  auto crit = create_buff<stat_buff_t>( effect.player, effect.player->find_spell( 1319570 ) )
-                  ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) );
+  auto damage = create_proc_action<generic_proc_t>( "reorigination_strike", effect, 1319620 );
+  damage->reduced_aoe_targets = 1;
+  damage->aoe = damage->data().effectN( 1 ).chain_target();
+  damage->base_dd_min = damage->base_dd_max += effect.driver()->effectN( 1 ).average( effect );
 
-  auto stacks = create_buff<buff_t>( effect.player, effect.player->find_spell( 1319568 ) );
-  stacks->set_stack_change_callback( [ crit ]( buff_t* b, int, int new_ ) {
-    if ( new_ >= b->max_stack() )
-    {
-      crit->trigger();
-      make_event( *b->sim, [ b ] { b->expire(); } );
-    }
-  } );
-
-  effect.custom_buff = stacks;
+  effect.execute_action = damage;
 
   new dbc_proc_callback_t( effect.player, effect );
 }
 
+}  // namespace weapons
+
+namespace armors
+{
 // Eternal Voidsong Chain
 // 1271211 Driver
 // 1271226 DoT
@@ -6893,6 +6868,26 @@ void call_the_swarm( special_effect_t& effect )
   damage->stats->action_list.push_back( missile );
 
   effect.execute_action = missile;
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
+// 1312102 Driver
+// 1319568 Stacking buff
+// 1319570 Stat buff
+void visored_helm_of_decimation( special_effect_t& effect )
+{
+  auto stat_buff = create_buff<stat_buff_t>( effect.player, effect.trigger()->effectN( 1 ).trigger()->effectN( 1 ).trigger() )
+                       ->add_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) );
+
+  auto stacking_buff = create_buff<buff_t>( effect.player, effect.trigger()->effectN( 1 ).trigger() )
+                           ->set_expire_at_max_stack( true )
+                           ->set_expire_callback( [ stat_buff, effect ]( buff_t*, int, timespan_t d ) {
+                             if ( !effect.player->sim->event_mgr.canceled && d > 0_ms )
+                               stat_buff->trigger();
+                           } );
+
+  effect.custom_buff = stacking_buff;
 
   new dbc_proc_callback_t( effect.player, effect );
 }
@@ -8110,7 +8105,6 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
-  register_special_effect( 1312102, armors::visored_helm_of_decimation );
   register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1319390, trinkets::cosmic_communicator );
   register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
@@ -8141,9 +8135,9 @@ void register_special_effects()
   register_special_effect( 1318080, DISABLED_EFFECT ); // Midnight's Edge Passive
   register_special_effect( 1318086, weapons::midnights_edge, true );  // Midnight's Edge Active
   register_special_effect( 1323362, weapons::echoes_of_midnight );
-  register_special_effect( 1312105, weapons::extirpators_ruinous_greatspear );
   register_special_effect( 1323468, DISABLED_EFFECT );  // Vestiges of the Void 2pc, handled by echoes_of_midnight
   register_special_effect( 1323376, weapons::celestial_earthshaper );
+  register_special_effect( 1312105, weapons::extirpators_ruinous_greatspear );
   reset_version_check();
   // Armor
   register_special_effect( 1271211, armors::eternal_voidsong_chain );
@@ -8161,6 +8155,8 @@ void register_special_effects()
   set_min_version( "12.1.5" );
   register_special_effect( 1310208, armors::void_eruption );
   register_special_effect( 1310082, armors::call_the_swarm );
+  set_min_version( "12.2.0" );
+  register_special_effect( 1312102, armors::visored_helm_of_decimation );
   reset_version_check();
   // Sets
   register_special_effect( 1281574, sets::voidlight_bindings );
