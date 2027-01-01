@@ -14,8 +14,6 @@ class rogue_t;
 
 constexpr double COMBO_POINT_MAX = 5;
 constexpr timespan_t BASE_CLONE_DELAY = 401_ms;
-// Clones from Shadow Clone (1269584) and Ancient Arts land 0.58 sec after the cast in logs, 0.48 sec plus the 0.1 sec of their trigger spells
-constexpr timespan_t TALENT_CLONE_DELAY = 480_ms;
 
 enum class secondary_trigger
 {
@@ -1979,7 +1977,7 @@ public:
     // 2026-08-11 -- Delayed for Shadow Clone (e.g. Weaponmaster) attacks
     register_consume_buff( p()->buffs.unshakeable_drive, ( p()->buffs.unshakeable_drive->is_affecting( &ab::data() ) ||
                                                            affected_by.unshakeable_drive_2 || ab::data().id() == p()->spec.mutilate->id() ),
-                           unshakeable_drive_consumed_proc, TALENT_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() ) + 1_ms, false, true );
+                           unshakeable_drive_consumed_proc, BASE_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() ) + 1_ms, false, true );
     register_consume_buff( p()->buffs.silent_storm, p()->buffs.silent_storm->is_affecting_crit_chance( &ab::data() ), nullptr, 1_ms );
     register_consume_buff( p()->buffs.symbolic_victory, p()->buffs.symbolic_victory->is_affecting( &ab::data() ),
                            nullptr, p()->bugs ? 0_ms : 1_ms, false, true ); // 2024-08-12 -- Consumed immediately, does not work with Shadowy Finishers
@@ -5721,11 +5719,12 @@ struct secret_technique_t : public rogue_attack_t
     trigger_shadow_clone( execute_state, player_attack, 1.0, 0_s );
 
     // The clones seem to hit 1s and 1.3s later (only partial time reference in spell data though)
-    // 2026-08-02 -- When Apex clones are triggered, Secret Technique clones are set to the same delay
-    // Trigger tracking buff for APL conditions until final clone's damage
-    const timespan_t base_delay = BASE_CLONE_DELAY + ( p()->buffs.ancient_arts->check() * clone_delay_apex );
+    // 2026-08-02 -- When Apex clone is triggered, shadow clones are set to the same delay, but sequenced after
+    //   This order generally does not matter, but relevant for Danse ICD as Apex can trigger Danse on B2B casts
+    const timespan_t base_delay = BASE_CLONE_DELAY + ( p()->buffs.ancient_arts->check() * ( clone_delay_apex + 1_ms ) );
     trigger_shadow_clone( execute_state, clone_attack, 1.0, p()->buffs.ancient_arts->check() ? base_delay : base_delay + clone_delay_1 );
     trigger_shadow_clone( execute_state, clone_attack, 1.0, p()->buffs.ancient_arts->check() ? base_delay : base_delay + clone_delay_2 );
+    // Trigger tracking buff for APL conditions until final clone's damage
     p()->buffs.secret_technique->trigger( p()->buffs.ancient_arts->check() ? base_delay : base_delay + clone_delay_2 );
 
     // 2026-12-14 -- PTR TOCHECK - Assumed for now to function the same as the other two shadow clone attacks
@@ -6168,7 +6167,7 @@ struct shuriken_storm_t: public rogue_attack_t
     
     if ( p()->talent.subtlety.shuriken_tornado->ok() )
     {
-      timespan_t delay = TALENT_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
+      timespan_t delay = BASE_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
       trigger_shadow_clone( execute_state, p()->active.shadow_clone_attack.shuriken_tornado,
                             p()->talent.subtlety.shuriken_tornado->effectN( 1 ).percent(), delay );
     }
@@ -8624,7 +8623,7 @@ void actions::rogue_action_t<Base>::trigger_shadow_techniques_cp( const action_s
     if ( p()->talent.subtlety.ancient_arts_1->ok() )
     {
       const double trigger_chance = p()->talent.subtlety.ancient_arts_1->effectN( 1 ).percent() * consume_stacks;
-      timespan_t delay = TALENT_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
+      timespan_t delay = BASE_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
       trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, delay );
     }
   }
@@ -8651,7 +8650,7 @@ void actions::rogue_action_t<Base>::trigger_weaponmaster( const action_state_t* 
   if ( !tcd || tcd->down() )
     return;
 
-  timespan_t delay = TALENT_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
+  timespan_t delay = BASE_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
   if ( !trigger_shadow_clone( state, action, p()->talent.subtlety.weaponmaster->effectN( 1 ).percent(), delay ) )
     return;
 
@@ -9061,10 +9060,7 @@ void actions::rogue_action_t<Base>::trigger_danse_macabre( const action_state_t*
   }
 
   // 2026-12-23 -- Logs appear to support that the ICD is triggered independent of tracker state
-  // Secret Technique's own hit lands 0.05 sec after the cast in logs. The two clones that come with an Ancient Arts clone still
-  // hit during its cooldown, the Ancient Arts clone does not and triggers its own Lashe Macabre.
-  const bool own_hit = ab::data().id() == p()->spec.secret_technique_attack->id();
-  p()->cooldowns.dance_macabre_icd->start( own_hit ? p()->cooldowns.dance_macabre_icd->duration + 50_ms : timespan_t::min() );
+  p()->cooldowns.dance_macabre_icd->start( timespan_t::min() );
 
   if ( range::contains( p()->danse_macabre_tracker, ab::data().id() ) )
     return;
@@ -9170,7 +9166,7 @@ void actions::rogue_action_t<Base>::trigger_ancient_arts( const action_state_t* 
     if ( p()->talent.subtlety.ancient_arts_1->ok() )
     {
       const double trigger_chance = p()->talent.subtlety.ancient_arts_1->effectN( 1 ).percent() * consume_stacks;
-      timespan_t delay = TALENT_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
+      timespan_t delay = BASE_CLONE_DELAY + timespan_t::from_seconds( p()->spec.shadow_clone_trigger->missile_speed() );
       trigger_shadow_clone( ab::execute_state, shadow_clone_attack(), trigger_chance, delay );
     }
 
