@@ -3315,7 +3315,8 @@ struct kill_command_wildspeaker_t: public hunter_pet_attack_t<dire_critter_t>
   {
     double cm = hunter_pet_attack_t::composite_crit_damage_bonus_multiplier();
 
-    if ( o() -> talents.go_for_the_throat.ok() )
+    // In game it gets nothing from Go for the Throat: 1232922 lacks the class flag effect #1 looks for (43).
+    if ( o() -> talents.go_for_the_throat.ok() && !o() -> bugs )
     {
       cm *= 1 + o() -> talents.go_for_the_throat -> effectN( 2 ).percent() * o() -> cache.attack_crit_chance();
     }
