@@ -2213,6 +2213,9 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
      state->divine_purpose_mult =
          p()->buffs.divine_purpose->check() ? p()->spells.divine_purpose_buff->effectN( 2 ).percent() : 0.0;
 
+     // Light's Deliverance already makes it free, Divine Purpose stays for the next spender
+     doesnt_consume_dp = p()->buffs.templar.hammer_of_light_free->check();
+
      holy_power_consumer_t<paladin_melee_attack_t>::execute();
      state->target = execute_state->target;
      cleave_hammer->schedule_execute( state );
