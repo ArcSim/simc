@@ -1171,12 +1171,15 @@ public:
 
   bool triggers_higher_calling;
 
+  bool triggers_rush_of_light;
+
   paladin_action_t( util::string_view n, paladin_t* p, const spell_data_t* s = spell_data_t::nil() )
     : ab( n, p, s ),
       affected_by( affected_by_t() ),
       hasted_cd( false ),
       clears_judgment( false ),
-      triggers_higher_calling( false )
+      triggers_higher_calling( false ),
+      triggers_rush_of_light( ab::energize_resource_() == RESOURCE_HOLY_POWER )
   {
     ab::track_cd_waste = s->cooldown() > 0_ms || s->charge_cooldown() > 0_ms;
 
@@ -1281,7 +1284,7 @@ public:
       }
     }
 
-    if ( ab::energize_resource_() == RESOURCE_HOLY_POWER && p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT )
+    if ( triggers_rush_of_light && p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT )
     {
       p()->buffs.rush_of_light->trigger();
     }
