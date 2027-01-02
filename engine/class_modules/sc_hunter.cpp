@@ -4649,6 +4649,14 @@ struct black_arrow_base_t : public kill_shot_base_t
       }
     }
 
+    void snapshot_state( action_state_t* s, result_amount_type rt ) override
+    {
+      hunter_ranged_attack_t::snapshot_state( s, rt );
+
+      // 2026-12-29: The primary target is not hit but counts towards the target limit.
+      s->n_targets++;
+    }
+
     void impact( action_state_t* s ) override
     {
       hunter_ranged_attack_t::impact( s );
@@ -4656,7 +4664,7 @@ struct black_arrow_base_t : public kill_shot_base_t
       if ( umbral_reach.dot )
       {
         umbral_reach.dot->execute_on_target( s->target );
-        if ( s->chain_target == 0 && s->n_targets >= umbral_reach.targets )
+        if ( s->chain_target == 0 && s->n_targets > umbral_reach.targets )
         {
           if ( p()->specialization() == HUNTER_BEAST_MASTERY && p()->talents.beast_cleave.ok() )
           {
@@ -4735,6 +4743,7 @@ struct black_arrow_t final : public black_arrow_base_t
   // Withering Fire (Dark Ranger) =========================================================
   struct withering_fire_t final : hunter_ranged_attack_t
   {
+    bleak_powder_t* bleak_powder = nullptr;
     black_arrow_dot_t* dot;
 
     withering_fire_t( util::string_view n, hunter_t* p ) : hunter_ranged_attack_t( n, p, p->talents.withering_fire_black_arrow ),
@@ -4742,6 +4751,20 @@ struct black_arrow_t final : public black_arrow_base_t
     {
       background = dual = true;
       impact_action = dot;
+
+      if ( p->talents.bleak_powder.ok() )
+        bleak_powder = p->get_background_action<bleak_powder_t>( "bleak_powder" );
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      hunter_ranged_attack_t::impact( s );
+
+      if ( bleak_powder && p()->cooldowns.bleak_powder->up() )
+      {
+        bleak_powder->execute_on_target( s->target );
+        p()->cooldowns.bleak_powder->start();
+      }
     }
   };
 
