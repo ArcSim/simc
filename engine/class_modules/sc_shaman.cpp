@@ -3291,7 +3291,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
       m *= 1.0 + p()->buff.mid2_ele_4pc_builder->data().effectN( 1 ).percent();
     }
 
-    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up())
+    // Lava Burst snapshots it, see lava_burst_t
+    if ( affected_by_potm && id != 51505 && p()->buff.power_of_the_maelstrom->up() )
     {
       m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
     }
@@ -7253,6 +7254,10 @@ struct lava_burst_t : public shaman_spell_t
     shaman_spell_t::init();
 
     std::swap( snapshot_flags, impact_flags );
+
+    // Power of the Maelstrom is consumed by the cast
+    snapshot_flags |= STATE_MUL_PERSISTENT;
+    impact_flags &= ~STATE_MUL_PERSISTENT;
   }
 
   size_t available_targets( std::vector<player_t*>& tl ) const override
@@ -7289,6 +7294,18 @@ struct lava_burst_t : public shaman_spell_t
     s->result_amount = shaman_spell_t::calculate_direct_amount( s );
 
     shaman_spell_t::impact( s );
+  }
+
+  double composite_persistent_multiplier( const action_state_t* state ) const override
+  {
+    double m = shaman_spell_t::composite_persistent_multiplier( state );
+
+    if ( is_variant( spell_variant::NORMAL ) && affected_by_potm && p()->buff.power_of_the_maelstrom->up() )
+    {
+      m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
+    }
+
+    return m;
   }
 
   double action_multiplier() const override
