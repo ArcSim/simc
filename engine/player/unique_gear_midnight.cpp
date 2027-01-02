@@ -5477,14 +5477,8 @@ void cosmic_communicator( special_effect_t& effect )
 {
   auto stat_value = effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect );
 
-  // The player picks the stat with the experiment, midnight.cosmic_communicator_stat
-  const auto& pick = effect.player->midnight_opts.cosmic_communicator_stat;
-  auto stat = util::str_compare_ci( pick, "crit" )    ? STAT_CRIT_RATING
-              : util::str_compare_ci( pick, "haste" ) ? STAT_HASTE_RATING
-                                                      : STAT_MASTERY_RATING;
-
   effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
-                           ->add_stat( stat, stat_value )
+                           ->add_stat( STAT_MASTERY_RATING, stat_value )
                            ->set_cooldown( 0_ms );
 }
 
@@ -5534,57 +5528,59 @@ void prototype_pocket_forge( special_effect_t& effect )
 // 1327171 Buff & crit driver
 void overloaded_titancore( special_effect_t& effect )
 {
-  struct overheat_buff_t : public stat_buff_t
+  struct overheat_cb_t : public dbc_proc_callback_t
   {
-    action_t* titanic_strike;
-    int titanic_strike_crits;
     int crits;
+    int titanic_strike_stacks;
+    buff_t* buff;
+    action_t* titanic_strike;
 
-    overheat_buff_t( const special_effect_t& e )
-      : stat_buff_t( e.player, "overheat", e.player->find_spell( 1327171 ) ),
-        titanic_strike( nullptr ),
-        titanic_strike_crits( 0 ),
-        crits( 0 )
+    overheat_cb_t( const special_effect_t& e, const special_effect_t& main_driver, buff_t* b )
+      : dbc_proc_callback_t( e.player, e ), crits( 0 ), titanic_strike_stacks( 0 ), buff( b ), titanic_strike( nullptr )
     {
-      set_stat_from_effect_type( A_MOD_RATING, e.driver()->effectN( 1 ).average( e ) );
-      set_refresh_behavior( buff_refresh_behavior::DISABLED );
-      set_cooldown( 0_ms );  // Handled by the special effect
-
       titanic_strike = create_proc_action<generic_proc_t>( "titanic_strike", e, e.player->find_spell( 1327217 ) );
-      titanic_strike->base_dd_min = titanic_strike->base_dd_max = e.driver()->effectN( 2 ).average( e );
+      titanic_strike->base_dd_min = titanic_strike->base_dd_max =
+          main_driver.driver()->effectN( 2 ).average( main_driver );
 
-      titanic_strike_crits = as<int>( e.driver()->effectN( 3 ).base_value() );
+      titanic_strike_stacks = as<int>( main_driver.driver()->effectN( 3 ).base_value() );
+
+      buff->set_expire_callback( [ & ]( buff_t* b, int, timespan_t ) { crits = 0; } );
     }
 
-    void bump( int s, double v ) override
+    void reset() override
     {
-      bool strike = check() && ++crits % titanic_strike_crits == 0;
-
-      // After the first Titanic Strike only the strikes themselves add stacks.
-      if ( strike || crits < titanic_strike_crits )
-        stat_buff_t::bump( s, v );
-
-      if ( strike )
-        titanic_strike->execute_on_target( player->target );
-    }
-
-    void expire_override( int s, timespan_t r ) override
-    {
-      stat_buff_t::expire_override( s, r );
+      dbc_proc_callback_t::reset();
       crits = 0;
+    }
+
+    void execute( const spell_data_t*, player_t*, action_state_t* ) override
+    {
+      crits++;
+
+      if ( buff->check() < titanic_strike_stacks )
+        buff->increment();
+
+      else if ( crits >= titanic_strike_stacks )
+      {
+        titanic_strike->execute();
+        buff->increment();
+        crits -= titanic_strike_stacks;
+      }
     }
   };
 
-  auto buff = make_buff<overheat_buff_t>( effect );
+  auto buff = create_buff<stat_buff_t>( effect.player, effect.player->find_spell( 1327171 ) )
+                  ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) )
+                  ->set_refresh_behavior( buff_refresh_behavior::DISABLED )
+                  ->set_cooldown( 0_ms );
 
   auto crit_effect = new special_effect_t( effect.player );
   crit_effect->name_str = "overheat_crit";
   crit_effect->spell_id = 1327171;
-  crit_effect->custom_buff  = buff;
   crit_effect->proc_flags2_ = PF2_CRIT;
 
   effect.player->special_effects.push_back( crit_effect );
-  auto overheat_cb = new dbc_proc_callback_t( effect.player, *crit_effect );
+  auto overheat_cb = new overheat_cb_t( *crit_effect, effect, buff );
   overheat_cb->activate_with_buff( buff );
 
   effect.custom_buff = buff;
@@ -7593,49 +7589,18 @@ void venomfang( special_effect_t& effect )
 }  // namespace bite_of_zuljan
 namespace fabled
 {
-// What the effects with "your hits have a chance" react to in the PTR logs: a button press, an auto attack, the tick of a debuff, and any
-// other hit only when its own spell carries "Not a Proc". Class modules that set not_a_proc for every ability do not count here.
-bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
-{
-  if ( !s || !s->action->data().ok() )
-    return type != TRIGGER_ACTION_PROC;
 
+// action_t::proc_trigger_type() does not look at periodic damage, which ground effects and auras deal too.
+// The damage of Lava Burst is a triggered spell (285452) in game.
+bool is_action_proc( const action_state_t* s )
+{
   const action_t* a = s->action;
 
-  // The button press itself, made by SimC as a hit of another press: Void Shot (Aimed Shot), Dreamsurge (Starsurge).
-  // Twin Flame and Doom Winds have no press and no flag, and still set them off in the logs.
-  for ( unsigned id : { 1326251u, 1320129u, 1265980u, 469270u } )
-    if ( a->data().id() == id )
-      return true;
-
-  if ( type == TRIGGER_ACTION_PROC )
-    return false;
-
-  // Lava Burst, Execute Off-Hand, Immolation Aura, Howling Blast (Season 3 set): the hit is a spell of its own in game
-  for ( unsigned id : { 51505u, 163558u, 258922u, 1325671u } )
-    if ( a->data().id() == id )
-      return false;
-
-  if ( a->data().flags( spell_attribute::SX_NOT_A_PROC ) || !( a->proc || a->background ) )
+  if ( a->data().id() == 51505 )
     return true;
 
-  if ( s->proc_type() == PROC1_PERIODIC )
-    return !( a->treat_as_periodic && a->dot_duration == 0_ms );
-
-  // Psychic Link: a hit of another hit, the general check misses it because its spell has no damage class
-  if ( !a->not_a_proc )
-    return false;
-
-  // Fervor of Battle's free Slam and Heroic Strike
-  if ( a->data().id() == 1464 || a->data().id() == 1269383 )
-    return false;
-
-  bool from_ability_flag = a->data().flags( spell_attribute::SX_ABILITY ) && a->trigger_gcd == 0_ms &&
-                           ( a->player->type == WARRIOR || a->player->type == DEATH_KNIGHT || a->player->type == WARLOCK );
-
-  return !from_ability_flag;
+  return s->proc_type() == PROC1_PERIODIC && a->dot_duration == 0_ms && !a->not_a_proc && ( a->proc || a->background );
 }
-
 
 // 1328946 Driver
 void readiness( special_effect_t& effect )
@@ -7725,11 +7690,10 @@ void critical_overpower( special_effect_t& effect )
           heal->execute_on_target( t, amount );
       } );
 
-  effect.set_can_proc_from_procs( true );
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      []( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e type ) {
-        return can_trigger_fabled( s, type );
+      []( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e ) {
+        return !is_action_proc( s );
       } );
 
   new dbc_proc_callback_t( effect.player, effect );
@@ -7749,10 +7713,9 @@ void reaping( special_effect_t& effect )
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
       [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t* s,
-                            proc_trigger_type_e type ) {
-        return t->health_percentage() <= health_threshold && can_trigger_fabled( s, type );
+                            proc_trigger_type_e ) {
+        return t->health_percentage() <= health_threshold && !is_action_proc( s );
       } );
-  effect.set_can_proc_from_procs( true );
 
   auto dmg_multiplier  = effect.driver()->effectN( 2 ).percent();
   auto heal_multiplier = effect.driver()->effectN( 3 ).percent();

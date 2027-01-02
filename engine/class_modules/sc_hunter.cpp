@@ -5619,6 +5619,7 @@ struct void_shot_t final : public aimed_shot_base_t
     : aimed_shot_base_t( "void_shot", p, p->tier_set.mid_s3_mm_void_shot )
   {
     background = dual = true;
+    not_a_proc = true;  // Replaces the Aimed Shot that is cast
     base_costs[ RESOURCE_FOCUS ] = 0;
     cooldown->duration = 0_ms;
     trigger_gcd = 0_ms;
@@ -6675,7 +6676,7 @@ struct takedown_t : public hunter_spell_t
   {
     damage_t( util::string_view n, hunter_t* p ) : hunter_melee_attack_t( n, p, p->talents.takedown_dmg )
     {
-      background = true;
+      background = not_a_proc = true;
 
       // Lands together with the cast in melee range, before the buff counts
       affected_by.takedown.direct = 0;
