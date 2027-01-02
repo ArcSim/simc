@@ -13850,7 +13850,9 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
       }
     }
 
-    if ( talent.deathbringer.dark_talons.ok() && talent.icy_talons->ok() &&
+    // Killing Machine consumed by Frostscythe never grants Dark Talons
+    if ( !( bugs && proc == procs.killing_machine_fsc ) && talent.deathbringer.dark_talons.ok() &&
+         talent.icy_talons->ok() &&
          rng().roll( talent.deathbringer.dark_talons->effectN( 1 ).percent() ) )
     {
       buffs.dark_talons_icy_talons->trigger( as<int>( talent.deathbringer.dark_talons->effectN( 2 ).base_value() ) );
