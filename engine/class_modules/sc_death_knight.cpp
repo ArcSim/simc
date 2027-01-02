@@ -13840,14 +13840,19 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
     }
 
     for ( int i = decrement_count; i > 0; --i )
-    {
       proc->occur();
 
-      if ( rng().roll( talent.frost.murderous_efficiency->effectN( 1 ).percent() ) )
+    // Killing Machines beyond the first share a single roll, at 60% of the chance. Logs: 0.32 Runes with 2, 3 and 4 alike
+    double me_chance = talent.frost.murderous_efficiency->effectN( 1 ).percent();
+    for ( int i = 0; i < std::min( decrement_count, 2 ); ++i )
+    {
+      if ( rng().roll( me_chance ) )
       {
         replenish_rune( as<int>( spell.murderous_efficiency_gain->effectN( 1 ).base_value() ),
                         gains.murderous_efficiency );
       }
+
+      me_chance *= talent.frost.killing_streak->effectN( 1 ).percent();
     }
 
     // Killing Machine consumed by Frostscythe never grants Dark Talons
