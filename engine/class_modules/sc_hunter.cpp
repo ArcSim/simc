@@ -3545,6 +3545,11 @@ void hunter_main_pet_base_t::init_special_effects()
         if ( t && t->is_sleeping() )
           return;
 
+        // 2026-12-29: The pet from Nature's Ally stays for 15 seconds, its critical strikes only count in the first 5.
+        auto pet = dynamic_cast<natures_ally_pet_t*>( listener );
+        if ( pet && pet->expiration && pet->expiration->remains() < 10_s )
+          return;
+
         if ( s )
         {
           double amount = s->result_amount * bleed_amount;
