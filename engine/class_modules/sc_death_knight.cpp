@@ -11059,16 +11059,24 @@ struct frost_strike_strike_t final : public death_knight_melee_attack_t
 {
   frost_strike_strike_t( std::string_view n, death_knight_t* p, weapon_t* w, const spell_data_t* s,
                          bool shattering_blade )
-    : death_knight_melee_attack_t( n, p, s ), sb( shattering_blade )
+    : death_knight_melee_attack_t( n, p, s ), sb( shattering_blade ), double_dip( false )
   {
     background = special = true;
     weapon               = w;
+
+    // The off-hand matches both class flags of Hungering Thirst and A Feast of Souls and gets each bonus twice
+    double_dip = p->bugs && w == &( p->off_hand_weapon );
+    if ( double_dip )
+      base_multiplier *= 1.0 + p->talent.rider.hungering_thirst->effectN( 1 ).percent();
   }
 
   double composite_da_multiplier( const action_state_t* state ) const override
   {
     double m      = death_knight_melee_attack_t::composite_da_multiplier( state );
     const auto ri = get_td( state->target )->debuff.razorice;
+
+    if ( double_dip )
+      m *= 1.0 + p()->buffs.a_feast_of_souls->check_value();
 
     if ( sb )
     {
@@ -11093,6 +11101,7 @@ struct frost_strike_strike_t final : public death_knight_melee_attack_t
 
 public:
   bool sb;
+  bool double_dip;
 };
 
 struct frostbane_strike_t final : public death_knight_melee_attack_t
