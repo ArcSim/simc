@@ -5601,8 +5601,16 @@ struct fire_breath_t : public empowered_charge_spell_t
     {
       empowered_release_spell_t::tick( d );
 
-      p()->buff.burnout->trigger();
-      p()->buff.burnout->cooldown->start();
+      // 2026-12-29 -- Ticks faster than the internal cooldown can still trigger, with a proportionally lower chance.
+      if ( p()->talent.burnout.ok() )
+      {
+        auto cd       = p()->buff.burnout->cooldown;
+        double chance = p()->buff.burnout->default_chance * ( 1.0 - cd->remains() / cd->duration );
+
+        cd->reset( false );
+        p()->buff.burnout->trigger( 1, buff_t::DEFAULT_VALUE(), chance );
+        cd->start();
+      }
     }
 
     void impact( action_state_t* s ) override
