@@ -7756,6 +7756,7 @@ struct unbound_flame_t : public evoker_spell_t
       dual                = true;
       aoe                 = -1;
       reduced_aoe_targets = 5;
+      full_amount_targets = 1;
       base_crit           = 1;
     }
 
