@@ -1293,9 +1293,27 @@ public:
       }
     }
 
-    if ( ab::energize_resource_() == RESOURCE_HOLY_POWER && p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT )
+    if ( p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT && triggers_rush_of_light() )
     {
       p()->buffs.rush_of_light->trigger();
+    }
+  }
+
+  // Every Judgment grants Rush of Light (its Holy Power comes from a separate spell) and so do the two later waves of
+  // Wake of Ashes. Its first hit never does, even though that is the one that generates Holy Power (from logs).
+  bool triggers_rush_of_light() const
+  {
+    switch ( ab::id )
+    {
+      case 20271:
+      case 406957:
+      case 405345:
+      case 405350:
+        return true;
+      case 255937:
+        return false;
+      default:
+        return ab::energize_resource_() == RESOURCE_HOLY_POWER;
     }
   }
 

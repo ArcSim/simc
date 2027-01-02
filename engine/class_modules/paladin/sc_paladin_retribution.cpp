@@ -1242,7 +1242,8 @@ void paladin_t::create_buffs_retribution()
 {
   buffs.rush_of_light = make_buff( this, "rush_of_light", find_spell( 407065 ) )
     ->add_invalidate( CACHE_HASTE )
-    ->set_default_value( talents.rush_of_light->effectN( 1 ).percent() );
+    ->set_default_value( talents.rush_of_light->effectN( 1 ).percent() )
+    ->set_cooldown( talents.rush_of_light->internal_cooldown() );
 
   buffs.templar_strikes = make_buff( this, "templar_strikes", find_spell( 406648 ) );
   buffs.empyrean_power = make_buff( this, "empyrean_power", find_spell( 326733 ) )
