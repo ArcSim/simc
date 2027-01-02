@@ -13821,7 +13821,9 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
       }
     }
 
+    // Killing Machines consumed by Frostscythe currently do not trigger Dark Talons.
     if ( talent.deathbringer.dark_talons.ok() && talent.icy_talons->ok() &&
+         !( bugs && proc == procs.killing_machine_fsc ) &&
          rng().roll( talent.deathbringer.dark_talons->effectN( 1 ).percent() ) )
     {
       buffs.dark_talons_icy_talons->trigger( as<int>( talent.deathbringer.dark_talons->effectN( 2 ).base_value() ) );
