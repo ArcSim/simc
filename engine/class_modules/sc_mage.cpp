@@ -422,6 +422,7 @@ public:
     accumulated_rng_t* augury_abounds;
     accumulated_rng_t* clearcasting;
     accumulated_rng_t* clearcasting_illuminated_thoughts;
+    accumulated_rng_t* overpowered_missiles;
     accumulated_rng_t* pyrocosm;
     accumulated_rng_t* pyromaniac;
     accumulated_rng_t* rapid_refreezing;
@@ -6822,6 +6823,9 @@ void mage_t::init_rng()
   double pyrocosm_chance = talents.pyrocosm->effectN( specialization() == MAGE_FIRE ? 2 : 1 ).percent();
   accumulated_rng.pyrocosm = get_accumulated_rng( "pyrocosm", prd::find_constant( pyrocosm_chance ) );
 
+  double op_chance = talents.overpowered_missiles->effectN( 1 ).percent();
+  accumulated_rng.overpowered_missiles = get_accumulated_rng( "overpowered_missiles", prd::find_constant( op_chance ) );
+
   // Accumulated RNG is also not present in the game data.
   // TODO: Double check that this RNG is the same in Midnight.
   accumulated_rng.pyromaniac = get_accumulated_rng( "pyromaniac", talents.pyromaniac.ok() ? 0.00605 : 0.0 );
@@ -7671,13 +7675,15 @@ bool mage_t::trigger_clearcasting( proc_t* source, double chance, bool allow_pre
     source->occur();
     procs.clearcasting_applied->occur();
 
-    if ( rng().roll( talents.overpowered_missiles->effectN( 1 ).percent() ) )
+    if ( accumulated_rng.overpowered_missiles->trigger() )
     {
       // If Overpowered Missiles triggers during AM channel, the buff application
       // is delayed until the channel ends (or is refreshed).
       // TODO: Should we use the delay param here?
       // TODO: The proc is also banked if you already had a CC stack before, likely a bug
-      if ( ( channeling && channeling->id == 5143 ) || ( bugs && had_clearcasting && chance < 1.0 ) )
+      // Random procs are rolled by the caller and come in with allow_predict = false.
+      if ( ( channeling && channeling->id == 5143 )
+        || ( bugs && had_clearcasting && ( chance < 1.0 || !allow_predict ) ) )
         state.trigger_overpowered_missiles = true;
       else
         buffs.overpowered_missiles->trigger();
