@@ -10680,7 +10680,7 @@ struct graveyard_t final : public epidemic_base_t
 
     // Graveard currently double dips the hasted gcd.
     if ( p()->bugs )
-      t *= p()->composite_melee_haste();
+      t = std::max( min_gcd, t * p()->composite_melee_haste() );
 
     return t;
   }
