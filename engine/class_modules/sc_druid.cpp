@@ -542,6 +542,7 @@ struct druid_t final : public parse_player_effects_t
   moon_stage_e moon_stage;
   // Feral
   timespan_t halazzis_fury_duration;  // mid2 2pc
+  double void_slash_energy;           // mid3 2pc
   // Guardian
   player_t* red_moon_target;  // lunar wrath hits most recent rm target
   timespan_t rampant_thorn_berserk_extension;  // mid2 4pc
@@ -624,6 +625,7 @@ struct druid_t final : public parse_player_effects_t
     // Feral
     action_t* unseen_slash;
     action_t* unseen_swipe;
+    action_t* void_shrouded_claws;
 
     // Guardian
     action_t* after_the_wildfire_heal;
@@ -756,6 +758,8 @@ struct druid_t final : public parse_player_effects_t
     buff_t* flash_of_clarity;  // mid1 2pc
     buff_t* frantic_momentum;
     buff_t* halazzis_fury;  // mid2 2pc
+    buff_t* void_shrouded_claws;  // mid3 4pc
+    buff_t* void_slash;  // mid3 2pc
     buff_t* hunger_for_battle;
     buff_t* incarnation_cat;
     buff_t* incarnation_cat_prowl;
@@ -1389,6 +1393,7 @@ struct druid_t final : public parse_player_effects_t
   stat_e convert_hybrid_stat( stat_e s ) const override;
   double resource_regen_per_second( resource_e ) const override;
   double resource_gain( resource_e, double, gain_t*, action_t* a = nullptr ) override;
+  double resource_loss( resource_e, double, gain_t* = nullptr, action_t* = nullptr ) override;
   void assess_damage( school_e, result_amount_type, action_state_t* ) override;
   void recalculate_resource_max( resource_e, gain_t* source = nullptr ) override;
   void create_options() override;
@@ -2689,6 +2694,7 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
   gain_t* clearcasting_gain = nullptr;
   gain_t* energy_refund_gain;
   double bleed_mul = 0.0;
+  bool is_bleed = false;
   bool snapshot_tigers_fury = false;
 
   cat_attack_t( std::string_view n, druid_t* p, const spell_data_t* s = spell_data_t::nil(), flag_e f = flag_e::NONE )
@@ -2710,6 +2716,9 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
       }
 
       snapshot_tigers_fury = parse_tigers_fury();
+
+      is_bleed = data().mechanic() == MECHANIC_BLEED ||
+                 range::any_of( data().effects(), []( const auto& e ) { return e.mechanic() == MECHANIC_BLEED; } );
     }
   }
 
@@ -2833,6 +2842,16 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
     }
   }
 
+  // triggers on the direct damage of bleeds as well
+  void trigger_void_shrouded_claws( const action_state_t* s )
+  {
+    if ( is_bleed && s->result_amount > 0 && p()->buff.void_shrouded_claws->check() )
+    {
+      p()->active.void_shrouded_claws->base_dd_min = s->result_amount;
+      p()->active.void_shrouded_claws->execute_on_target( s->target );
+    }
+  }
+
   void execute() override
   {
     base_t::execute();
@@ -2850,6 +2869,8 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
   void impact( action_state_t* s ) override
   {
     base_t::impact( s );
+
+    trigger_void_shrouded_claws( s );
 
     if ( snapshot_tracker && s->result_amount > 0 )
       snapshot_tracker->count_direct<SNAPSHOT_TRACKER>( cast_state( s )->snapshots );
@@ -2871,6 +2892,8 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
   void tick( dot_t* d ) override
   {
     base_t::tick( d );
+
+    trigger_void_shrouded_claws( d->state );
 
     if ( snapshot_tracker && d->state->result_amount > 0 )
       snapshot_tracker->count_tick<SNAPSHOT_TRACKER>( cast_state( d->state )->snapshots );
@@ -4864,8 +4887,50 @@ struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
                                   trigger_wildpower_surge_t<DRUID_FERAL,
                                   cp_generator_t>>
 {
+  struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
+                                     trigger_wildpower_surge_t<DRUID_FERAL,
+                                     cp_generator_t>>
+  {
+    struct void_slash_shadow_t final : public cat_attack_t
+    {
+      void_slash_shadow_t( druid_t* p ) : cat_attack_t( "void_slash_shadow", p, p->find_spell( 1326790 ) )
+      {
+        background = dual = proc = true;
+        aoe = -1;
+        split_aoe_damage = true;
+      }
+    };
+
+    action_t* shadow;
+
+    // does not benefit from merciless claws in-game, despite the tooltip
+    void_slash_t( druid_t* p ) : base_t( "void_slash", p, p->find_spell( 1326642 ) )
+    {
+      aoe = -1;
+      reduced_aoe_targets = data().effectN( 4 ).base_value();
+
+      shadow = p->get_secondary_action<void_slash_shadow_t>( "void_slash_shadow" );
+      add_child( shadow );
+    }
+
+    void execute() override
+    {
+      base_t::execute();
+
+      shadow->execute_on_target( target );
+    }
+  };
+
+  void_slash_t* void_slash = nullptr;
+
   DRUID_ABILITY( swipe_cat_t, base_t, "swipe_cat", p->apply_override( p->talent.swipe, p->spec.cat_form_override ) )
   {
+    if ( !p->buff.void_slash->is_fallback )
+    {
+      void_slash = p->get_secondary_action<void_slash_t, false>( "void_slash" );
+      add_child( void_slash );
+    }
+
     aoe = -1;
     reduced_aoe_targets = data().effectN( 4 ).base_value();
 
@@ -4876,6 +4941,35 @@ struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
       name_str_reporting = "swipe";
     else
       name_str_reporting = "Cat";
+  }
+
+  double cost() const override
+  {
+    return void_slash && p()->buff.void_slash->check() ? void_slash->cost() : base_t::cost();
+  }
+
+  void execute() override
+  {
+    if ( void_slash && p()->buff.void_slash->check() )
+    {
+      void_slash->execute_on_target( target );
+      p()->buff.void_slash->decrement();
+      return;
+    }
+
+    base_t::execute();
+  }
+};
+
+// Void-Shrouded Claws ======================================================
+struct void_shrouded_claws_t final : public druid_residual_action_t<cat_attack_t>
+{
+  void_shrouded_claws_t( druid_t* p ) : base_t( "void_shrouded_claws", p, p->find_spell( 1327029 ) )
+  {
+    background = true;
+    may_crit = false;
+    snapshot_flags = update_flags = 0;
+    residual_mul = p->buff.void_shrouded_claws->data().effectN( 1 ).percent();
   }
 };
 
@@ -4907,6 +5001,12 @@ struct tigers_fury_t final : public cat_attack_t
     }
 
     p()->buff.stalking_predator->trigger();
+
+    if ( p()->sets->has_set_bonus( DRUID_FERAL, MID3, B4 ) )
+    {
+      p()->buff.void_slash->trigger();
+      p()->buff.void_shrouded_claws->extend_duration_or_trigger();
+    }
   }
 };
 
@@ -11393,6 +11493,12 @@ void druid_t::create_buffs()
   buff.halazzis_fury =
     make_fallback( sets->has_set_bonus( DRUID_FERAL, MID2, B2 ), this, "halazzis_fury", find_spell( 1301600 ) );
 
+  buff.void_shrouded_claws =
+    make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ), this, "void_shrouded_claws", find_spell( 1326978 ) );
+
+  buff.void_slash =
+    make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B2 ), this, "void_slash", find_spell( 1326639 ) );
+
   buff.hunger_for_battle =
     make_fallback( talent.hunger_for_battle.ok(), this, "hunger_for_battle", find_spell( 1244553 ) );
 
@@ -12001,6 +12107,9 @@ void druid_t::create_actions()
     active.unseen_slash = get_secondary_action<unseen_slash_t>( "unseen_slash" );
     active.unseen_swipe = get_secondary_action<unseen_swipe_t>( "unseen_swipe" );
   }
+
+  if ( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ) )
+    active.void_shrouded_claws = get_secondary_action<void_shrouded_claws_t>( "void_shrouded_claws" );
 
   // Guardian
   if ( talent.after_the_wildfire.ok() )
@@ -13214,6 +13323,7 @@ void druid_t::reset()
   stellar_amplification_target = nullptr;
   moon_stage = static_cast<moon_stage_e>( options.initial_moon_stage );
   halazzis_fury_duration = 0_ms;
+  void_slash_energy = 0.0;
   red_moon_target = nullptr;
   dark_shard_rage = 0.0;
   rampant_thorn_berserk_extension = 0_ms;
@@ -13268,6 +13378,27 @@ double druid_t::resource_regen_per_second( resource_e r ) const
     reg *= 1.0 + buff.savage_fury->check_value();
 
   return reg;
+}
+
+double druid_t::resource_loss( resource_e r, double amount, gain_t* g, action_t* a )
+{
+  auto actual = player_t::resource_loss( r, amount, g, a );
+
+  if ( r == RESOURCE_ENERGY && !buff.void_slash->is_fallback )
+  {
+    auto threshold = sets->set( DRUID_FERAL, MID3, B2 )->effectN( 1 ).base_value();
+
+    void_slash_energy += actual;
+
+    while ( void_slash_energy >= threshold )
+    {
+      void_slash_energy -= threshold;
+      buff.void_slash->trigger();
+      buff.void_shrouded_claws->extend_duration_or_trigger();
+    }
+  }
+
+  return actual;
 }
 
 double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t* a )
