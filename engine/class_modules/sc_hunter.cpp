@@ -5561,6 +5561,7 @@ struct void_shot_t final : public aimed_shot_base_t
     : aimed_shot_base_t( "void_shot", p, p->tier_set.mid_s3_mm_void_shot )
   {
     background = dual = true;
+    not_a_proc = true;  // Replaces the Aimed Shot that is cast
     base_costs[ RESOURCE_FOCUS ] = 0;
     cooldown->duration = 0_ms;
     trigger_gcd = 0_ms;
