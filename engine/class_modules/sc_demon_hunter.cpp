@@ -5927,6 +5927,11 @@ struct demonsurge_t : public surge_base_t
 {
   demonsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.demonsurge_damage )
   {
+    // 2026-12-28 -- Currently deals reduced damage beyond 5 targets, spell data says 8.
+    if ( p->bugs )
+    {
+      reduced_aoe_targets = 5;
+    }
   }
 
   void execute() override
