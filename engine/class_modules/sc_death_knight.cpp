@@ -10682,6 +10682,18 @@ struct graveyard_t final : public epidemic_base_t
     add_child( impact_action );
     add_child( impact_action->impact_action );
   }
+
+  timespan_t gcd() const override
+  {
+    timespan_t t = epidemic_base_t::gcd();
+
+    // Graveyard is not an ability, so its global cooldown is already hasted. The hasted global cooldown of the Death
+    // Knight passive applies on top of that.
+    if ( p()->bugs && p()->get_passive_value( data(), "hasted_gcd" )[ 1 ] )
+      t = std::max( min_gcd, t * composite_haste() );
+
+    return t;
+  }
 };
 
 struct epidemic_t final : public epidemic_base_t
@@ -10701,6 +10713,15 @@ struct epidemic_t final : public epidemic_base_t
           pets::parent_pet_action_fn( p->pet_summon.db_ghoul_epi ) );
       add_child( p->pet_summon.db_ghoul_epi );
     }
+  }
+
+  timespan_t gcd() const override
+  {
+    // The button starts the global cooldown of the spell that replaces it
+    if ( p()->buffs.forbidden_knowledge->check() )
+      return replacement_action->gcd();
+
+    return epidemic_base_t::gcd();
   }
 };
 
