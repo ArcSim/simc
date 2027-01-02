@@ -5469,6 +5469,19 @@ void worldsong_emitter( special_effect_t& effect )
   new worldsong_emitter_t( effect, buff );
 }
 
+// Cosmic Communicator
+// 1319390 Driver
+// 1328445 Equip driver, stat value
+// TODO: The stat comes from the experiment the player completes. Assume Mastery (5 damaging abilities), right away.
+void cosmic_communicator( special_effect_t& effect )
+{
+  auto stat_value = effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect );
+
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
+                           ->add_stat( STAT_MASTERY_RATING, stat_value )
+                           ->set_cooldown( 0_ms );
+}
+
 // Overloaded Titancore
 // 1319654 Driver
 // 1327463 ???
@@ -7872,6 +7885,8 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1319390, trinkets::cosmic_communicator );
+  register_special_effect( 1328445, DISABLED_EFFECT );  // Cosmic Communicator equip driver
   register_special_effect( 1324896, trinkets::world_souls_fleeting_splinter );
   register_special_effect( 1324898, trinkets::mending_soulsplinter );
   register_special_effect( 1324899, trinkets::warding_soulsplinter );
