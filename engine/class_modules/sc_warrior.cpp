@@ -1070,11 +1070,6 @@ public:
       {
         apply_debuff_effects();
       }
-
-      if ( this->data().flags( spell_attribute::SX_ABILITY ) || this->trigger_gcd > 0_ms )
-      {
-        this->not_a_proc = true;
-      }
     }
   }
 
@@ -2716,7 +2711,10 @@ struct bloodthirst_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   int n_targets() const override
@@ -2952,7 +2950,10 @@ struct bloodbath_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   int n_targets() const override
@@ -3129,7 +3130,10 @@ struct mortal_strike_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   void init() override
