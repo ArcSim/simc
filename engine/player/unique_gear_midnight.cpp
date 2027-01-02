@@ -5469,6 +5469,18 @@ void worldsong_emitter( special_effect_t& effect )
   new worldsong_emitter_t( effect, buff );
 }
 
+// Extermination Authorization
+// 1312093 Driver
+// 1312095 Buff
+void extermination_authorization( special_effect_t& effect )
+{
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.trigger() )
+                           ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) )
+                           ->set_rppm( RPPM_DISABLE );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // Overloaded Titancore
 // 1319654 Driver
 // 1327463 ???
@@ -7872,6 +7884,7 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1312093, trinkets::extermination_authorization );
   register_special_effect( 1324896, trinkets::world_souls_fleeting_splinter );
   register_special_effect( 1324898, trinkets::mending_soulsplinter );
   register_special_effect( 1324899, trinkets::warding_soulsplinter );
