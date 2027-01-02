@@ -9682,8 +9682,10 @@ struct metamorphosis_buff_t : public demon_hunter_buff_t<buff_t>
       dh()->buff.collapsing_star->trigger();
       dh()->buff.collapsing_star_stack->trigger(
           as<int>( dh()->talent.devourer.collapsing_star->effectN( 1 ).base_value() ) );
+      // In game one more appears than the talent says.
       dh()->spawn_soul_fragment( dh()->proc.soul_fragment_from_void_metamorphosis, soul_fragment::LESSER,
-                                 as<unsigned int>( dh()->talent.devourer.midnight3->effectN( 1 ).base_value() ) );
+                                 as<unsigned int>( dh()->talent.devourer.midnight3->effectN( 1 ).base_value() ) +
+                                     ( dh()->bugs ? 1 : 0 ) );
     }
 
     if ( ( sim->dbc->wowv() >= wowv_t( 12, 0, 1 ) || dh()->specialization() == DEMON_HUNTER_HAVOC ) &&
