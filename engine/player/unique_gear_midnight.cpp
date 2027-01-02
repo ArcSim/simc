@@ -5503,6 +5503,8 @@ void overloaded_titancore( special_effect_t& effect )
 
     void execute( const spell_data_t*, player_t*, action_state_t* ) override
     {
+      crits++;
+
       if ( buff->check() < titanic_strike_stacks )
         buff->increment();
 
@@ -5512,8 +5514,6 @@ void overloaded_titancore( special_effect_t& effect )
         buff->increment();
         crits -= titanic_strike_stacks;
       }
-
-      crits++;
     }
   };
 
