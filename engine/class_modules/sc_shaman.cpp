@@ -6567,7 +6567,6 @@ struct chain_lightning_t : public chained_base_t
       background = true;
       base_execute_time = 0_s;
       base_costs[ RESOURCE_MANA ] = 0;
-      base_multiplier *= player->talent.ride_the_lightning->effectN( 2 ).percent();
       // Arc Discharge + Ride The Lightning CL gets grouped under AD in reports
       if ( !is_variant( spell_variant::ARC_DISCHARGE ) )
       {
@@ -6682,6 +6681,12 @@ struct chain_lightning_t : public chained_base_t
     {
       assert( stormflurry_chain > 0 );
       m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
+    }
+
+    // [BUG] 2026-12-28: In-game, Stormflurry strikes trigger it at full effectiveness
+    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) && ( sv == strike_variant::NORMAL || !p()->bugs ) )
+    {
+      m *= p()->talent.ride_the_lightning->effectN( 2 ).percent();
     }
 
     return m;
