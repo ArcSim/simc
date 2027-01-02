@@ -5469,6 +5469,33 @@ void worldsong_emitter( special_effect_t& effect )
   new worldsong_emitter_t( effect, buff );
 }
 
+// Prototype Pocket Forge
+// 1319405 Driver
+// 1324165 Focused Beam
+// 1324190 Arcane Forgeblast
+void prototype_pocket_forge( special_effect_t& effect )
+{
+  auto beam     = create_proc_action<generic_proc_t>( "focused_beam", effect, 1324165 );
+  beam->base_td = effect.driver()->effectN( 1 ).average( effect ) * role_mult( effect );
+  // 2026-12-31 -- Currently the beam does not appear to crit.
+  beam->tick_may_crit = false;
+
+  auto blast         = create_proc_action<generic_proc_t>( "arcane_forgeblast", effect, 1324190 );
+  blast->base_dd_min = blast->base_dd_max = effect.driver()->effectN( 2 ).average( effect ) * role_mult( effect );
+  blast->aoe                 = -1;
+  blast->reduced_aoe_targets = 8;
+  blast->full_amount_targets = 1;
+
+  // The player chooses between the two, assume the beam on a single target and the blast on more.
+  effect.player->callbacks.register_callback_execute_function(
+      effect.spell_id, [ beam, blast ]( auto, auto, player_t* t, auto ) {
+        auto action = t->sim->target_non_sleeping_list.size() > 1 ? blast : beam;
+        action->execute_on_target( t );
+      } );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // Overloaded Titancore
 // 1319654 Driver
 // 1327463 ???
@@ -7872,6 +7899,7 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
+  register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1324896, trinkets::world_souls_fleeting_splinter );
   register_special_effect( 1324898, trinkets::mending_soulsplinter );
   register_special_effect( 1324899, trinkets::warding_soulsplinter );
