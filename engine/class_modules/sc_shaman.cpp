@@ -13010,12 +13010,14 @@ void shaman_t::create_buffs()
         buff.static_accumulation->expire();
       }
     } )
-    ->set_tick_callback( [ this ]( buff_t*, int, timespan_t ) {
+    ->set_tick_callback( [ this ]( buff_t*, int, timespan_t tick_time ) {
       if ( target->is_sleeping() )
       {
         return;
       }
 
+      // The hit on application is a proc, the later ones are not
+      action.doom_winds->not_a_proc = tick_time > 0_ms;
       action.doom_winds->execute_on_target( target );
     } );
 
