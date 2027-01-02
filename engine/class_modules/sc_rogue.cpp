@@ -2646,6 +2646,12 @@ public:
     if ( affected_by.dashing_scoundrel && p()->buffs.envenom->check() )
     {
       c += p()->spec.envenom->effectN( 5 ).percent() * p()->buffs.envenom->check();
+
+      // 2027-01-02 -- Currently appears to double-dip in-game, except on Deadly Poison's direct damage
+      if ( p()->bugs && ab::data().id() != p()->spec.deadly_poison_instant->id() )
+      {
+        c += p()->spec.envenom->effectN( 5 ).percent() * p()->buffs.envenom->check();
+      }
     }
 
     if ( affected_by.darkest_night_crit && p()->buffs.darkest_night->up() )
