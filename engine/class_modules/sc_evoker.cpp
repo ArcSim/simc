@@ -9451,7 +9451,9 @@ evoker_td_t::evoker_td_t( player_t* target, evoker_t* evoker )
   buffs.blistering_scales     = make_buff_fallback<blistering_scales_buff_t>(
       make_blistering_scales, *this, "blistering_scales", evoker->talent.blistering_scales );
 
-  bool make_infernos_blessing = is_ally && evoker->talent.infernos_blessing.ok();
+  // Motes of Possibility can grant Inferno's Blessing without the talent.
+  bool make_infernos_blessing =
+      is_ally && ( evoker->talent.infernos_blessing.ok() || evoker->talent.motes_of_possibility.ok() );
   buffs.infernos_blessing     = make_buff_fallback<e_buff_t>( make_infernos_blessing, *this, "infernos_blessing",
                                                               evoker->talent.infernos_blessing_buff );
   if ( make_infernos_blessing )
