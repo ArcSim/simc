@@ -3062,7 +3062,8 @@ struct main_pet_base_melee_t : public hunter_pet_melee_t<hunter_main_pet_base_t>
 
     trigger_beast_cleave( s, p()->hunter_pet_t::buffs.beast_cleave->default_value );
 
-    if ( o()->buffs.wyverns_cry->check() )
+    // 2026-12-28: The pet from Nature's Ally does not add stacks.
+    if ( o()->buffs.wyverns_cry->check() && p() != o()->pets.natures_ally_pet.active_pet() )
       o()->buffs.wyverns_cry->increment( 1, buff_t::DEFAULT_VALUE(), o()->buffs.wyverns_cry->remains() );
   }
 };
