@@ -8569,7 +8569,7 @@ struct twin_flame_t : public evoker_spell_t
 {
   twin_flame_t( evoker_t* p ) : evoker_spell_t( "twin_flame", p, p->talent.flameshaper.twin_flame_damage_spell )
   {
-    background = true;
+    background = not_a_proc = true;
 
     aoe = p->talent.flameshaper.fire_torrent.enabled()
               ? 1 + as<int>( p->talent.flameshaper.fire_torrent->effectN( 1 ).base_value() )
