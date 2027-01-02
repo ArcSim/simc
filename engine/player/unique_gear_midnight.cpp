@@ -7545,6 +7545,17 @@ void readiness( special_effect_t& effect )
         continue;
       }
 
+      // 2026-12-31 -- Grimoire: Imp Lord has the label, but its cooldown currently does not recharge faster.
+      if ( effect.player->bugs && action->data().id() == 1276452 )
+        continue;
+
+      // The label is on the spell of the button, these two actions use the data of another one.
+      const spell_data_t* spell = &action->data();
+      if ( spell->id() == 1219480 )  // Ascendance (Elemental)
+        spell = effect.player->find_spell( 114050 );
+      else if ( spell->id() == 430014 )  // Malevolence
+        spell = effect.player->find_spell( 442726 );
+
       for ( size_t i = 1; i <= effect.driver()->effect_count(); i++ )
       {
         const auto& eff = effect.driver()->effectN( i );
@@ -7558,7 +7569,11 @@ void readiness( special_effect_t& effect )
         if ( !is_cdr )
           continue;
 
-        if ( action->data().affected_by_all( eff ) && action->cooldown )
+        // A label only reaches regular cooldowns, charges need the effect for their category.
+        if ( eff.subtype() == A_MOD_RECHARGE_RATE_LABEL && spell->charge_cooldown() > 0_ms )
+          continue;
+
+        if ( spell->affected_by_all( eff ) && action->cooldown )
         {
           effect.player->sim->print_debug( "{} {} recharge rate modified by {}% by {}", effect.player->name(), *action,
                                            eff.base_value(), eff );
