@@ -13274,6 +13274,12 @@ void shaman_t::init_special_effects()
         return false;
       } );
 
+  // Chronosurge does not proc from Lava Burst, its damage is a triggered spell (285452) in game.
+  callbacks.register_callback_trigger_function(
+      1328806, dbc_proc_callback_t::trigger_fn_type::CONDITION,
+      [ id = 51505U ]( const dbc_proc_callback_t*, const proc_data_t& data, player_t*, action_state_t*,
+                       proc_trigger_type_e ) { return data->id() != id; } );
+
   parse_player_effects_t::init_special_effects();
 }
 
