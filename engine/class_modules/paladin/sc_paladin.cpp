@@ -1755,7 +1755,7 @@ void hammer_of_wrath_t::execute()
   }
   if (p()->talents.herald_of_the_sun.walk_into_light->ok() && p()->wings_up() && p()->cooldowns.walk_into_light_icd->up())
   {
-    p()->active.blade_of_justice->execute_on_target( execute_state->target );
+    p()->active.blade_of_justice->execute_on_target( target );
     p()->cooldowns.walk_into_light_icd->start();
   }
   if ( p()->talents.templar.sanctification->ok() )
