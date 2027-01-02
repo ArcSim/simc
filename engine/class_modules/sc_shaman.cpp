@@ -3195,6 +3195,11 @@ public:
 
   }
 
+  virtual bool consumes_flurry() const
+  {
+    return !special;
+  }
+
   void init_finished() override
   {
     if ( may_proc_flametongue )
@@ -3219,7 +3224,7 @@ public:
   {
     base_t::execute();
 
-    if ( !special )
+    if ( consumes_flurry() )
     {
       p()->buff.flurry->decrement();
     }
@@ -4989,6 +4994,12 @@ struct windlash_t : public shaman_attack_t
     weapon_multiplier                             = 1.0;
     base_execute_time                             = w->swing_time;
     trigger_gcd                                   = timespan_t::zero();
+  }
+
+  // In game Windlash swings faster with Flurry up, but does not take a charge of it
+  bool consumes_flurry() const override
+  {
+    return !p()->bugs;
   }
 
   double action_multiplier() const override
