@@ -332,6 +332,7 @@ public:
     accumulated_rng_t* slayers_strike;
     accumulated_rng_t* master_of_warfare;
     accumulated_rng_t* reap_the_storm;
+    accumulated_rng_t* void_blast;
   } pseudo_random;
 
   // Cooldowns
@@ -3915,6 +3916,7 @@ struct void_blast_aoe_t : public warrior_action_t<spell_t>
     background = true;
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
+    full_amount_targets = 1;
   }
 };
 
@@ -5769,6 +5771,24 @@ struct rampage_attack_t : public rampage_attack_base_t
     // Also fire frenzy buff after the 4th attack triggers
     if ( p()->talents.fury.rampage->effectN( 5 ).trigger()->id() == data().id() )
     {
+      // Void Blast goes off with the fourth hit, before that uses up a charge of Improved Whirlwind
+      const bool guaranteed = p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up();
+      if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) &&
+           ( guaranteed || p()->pseudo_random.void_blast->trigger() ) )
+      {
+        if ( p()->buff.whirlwind->up() )
+          p()->active.void_blast_aoe->execute_on_target( target );
+        else
+          p()->active.void_blast->execute_on_target( target );
+
+        if ( guaranteed )
+        {
+          p()->pseudo_random.void_blast->reset( reset_type_e::COMBAT );
+          p()->cooldown.recklessness->adjust(
+              -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
+        }
+      }
+
       p()->buff.whirlwind->decrement();
       p()->buff.brutal_finish->expire();
 
@@ -5987,20 +6007,6 @@ struct rampage_parent_t : public warrior_attack_t
       make_event<delayed_execute_event_t>( *sim, p(), rampage4_mh, p()->target, timespan_t::from_millis(p()->talents.fury.rampage->effectN( 5 ).misc_value1()) );
       if ( sim->dbc->wowv() >= wowv_t( 12, 1, 0 ) && p()->talents.fury.rampaging_ruin.ok() && p()->buff.whirlwind->up() )
         make_event<delayed_execute_event_t>( *sim, p(), rampaging_ruin_aoe, p()->target, timespan_t::from_millis(p()->talents.fury.rampage->effectN( 6 ).misc_value1() ) );
-    }
-
-    if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) &&
-         ( ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up() ) ||
-           rng().roll( p()->sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent() ) ) )
-    {
-      if ( p()->buff.whirlwind->up() )
-        p()->active.void_blast_aoe->execute_on_target( p()->target );
-      else
-        p()->active.void_blast->execute_on_target( p()->target );
-
-      if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) )
-        p()->cooldown.recklessness->adjust(
-            -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
     }
 
     if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID1, B4 ) )
@@ -8858,6 +8864,9 @@ void warrior_t::init_rng()
       "reap_the_storm",
       prd::find_constant( specialization() == WARRIOR_ARMS ? talents.slayer.reap_the_storm->effectN( 3 ).percent()
                                                            : talents.slayer.reap_the_storm->effectN( 4 ).percent() ) );
+
+  pseudo_random.void_blast = get_accumulated_rng(
+      "void_blast", prd::find_constant( sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent() ) );
 }
 
 // warrior_t::validate_fight_style ==========================================
