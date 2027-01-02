@@ -5082,6 +5082,11 @@ struct kingsbane_t : public rogue_attack_t
     rogue_attack_t( name, p, p->talent.assassination.kingsbane, options_str ),
     implacable_strikes( nullptr )
   {
+    // 2027-01-02 -- Currently appears to double-dip from Deadly Precision in-game
+    if ( p->bugs )
+    {
+      base_crit += p->talent.rogue.deadly_precision->effectN( 1 ).percent();
+    }
 
     if ( p->talent.assassination.implacable_3->ok() )
     {
