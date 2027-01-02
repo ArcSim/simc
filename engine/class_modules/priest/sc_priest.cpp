@@ -3658,8 +3658,12 @@ void priest_t::init_spells()
     deregister_passive_effect( talents.voidweaver.overwhelming_shadows->effectN( 2 ) );
 
   // Entropic Rift is currently in both Effect1 and Effect2. Ingame it seems to only apply once, in sim it is clearly
-  // applying twice. Deregistering the second effect for now.
-  deregister_passive_effect( talents.voidweaver.quickened_pulse->effectN( 2 ) );
+  // applying twice. Removing it from the first effect for now.
+  register_passive_affect_list( talents.voidweaver.quickened_pulse, affect_list_t( 1 ).remove_spell( 450193, 459314 ) );
+
+  // Shadow's reduction of the second effect does not work ingame, Entropic Rift keeps the full value
+  if ( bugs )
+    deregister_passive_effect( specs.shadow_priest->effectN( 26 ) );
 
   // Register passives
   parse_all_class_passives();
