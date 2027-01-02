@@ -2974,6 +2974,14 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
     target_filter_callback = secondary_targets_only();
   }
 
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    hunter_pet_attack_t::snapshot_state( s, rt );
+
+    // 2026-12-28: The primary target is not hit but counts towards the target limit.
+    s->n_targets++;
+  }
+
   void init() override
   {
     hunter_pet_attack_t::init();
@@ -3000,6 +3008,14 @@ struct kill_cleave_t: public hunter_pet_attack_t<hunter_pet_t>
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
     target_filter_callback = secondary_targets_only();
+  }
+
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    hunter_pet_attack_t::snapshot_state( s, rt );
+
+    // 2026-12-28: The primary target is not hit but counts towards the target limit.
+    s->n_targets++;
   }
 
   void init() override
