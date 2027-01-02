@@ -4649,6 +4649,14 @@ struct black_arrow_base_t : public kill_shot_base_t
       }
     }
 
+    void snapshot_state( action_state_t* s, result_amount_type rt ) override
+    {
+      hunter_ranged_attack_t::snapshot_state( s, rt );
+
+      // 2026-12-29: The primary target is not hit but counts towards the target limit.
+      s->n_targets++;
+    }
+
     void impact( action_state_t* s ) override
     {
       hunter_ranged_attack_t::impact( s );
@@ -4656,7 +4664,7 @@ struct black_arrow_base_t : public kill_shot_base_t
       if ( umbral_reach.dot )
       {
         umbral_reach.dot->execute_on_target( s->target );
-        if ( s->chain_target == 0 && s->n_targets >= umbral_reach.targets )
+        if ( s->chain_target == 0 && s->n_targets > umbral_reach.targets )
         {
           if ( p()->specialization() == HUNTER_BEAST_MASTERY && p()->talents.beast_cleave.ok() )
           {
@@ -6076,6 +6084,14 @@ struct explosive_shot_base_t : public hunter_ranged_attack_t
 
       // 2026-17-07: Salvo can trigger this action without the base (212431) being talented, so grab it here unconditionally.
       reduced_aoe_targets = p->find_spell( 212431 )->effectN( 2 ).base_value();
+    }
+
+    void snapshot_state( action_state_t* s, result_amount_type rt ) override
+    {
+      hunter_ranged_attack_t::snapshot_state( s, rt );
+
+      // 2026-12-29: The primary target is not hit but counts towards the target limit.
+      s->n_targets++;
     }
   };
 
