@@ -6851,6 +6851,14 @@ struct kill_command_t: public hunter_spell_t
       for ( auto pet : p()->pets.dark_hound.active_pets() )
         pet->actions.shadow_thrash->execute();
 
+    // 2026-12-28: The Kill Command that summons the Wyvern does not extend it.
+    if ( p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
+    {
+      p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
+      p()->state.fury_of_the_wyvern_extension += fury_of_the_wyvern.extension;
+      p()->state.fury_of_the_wyvern_extendable = p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap;
+    }
+
     p()->consume_howl_of_the_pack_leader( target );
 
     int tip_stacks = 1;
@@ -6873,13 +6881,6 @@ struct kill_command_t: public hunter_spell_t
 
     p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
     
-    if ( p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
-    {
-      p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
-      p()->state.fury_of_the_wyvern_extension += fury_of_the_wyvern.extension;
-      p()->state.fury_of_the_wyvern_extendable = p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap;
-    }
-
     p()->buffs.natures_ally_3->expire();
   }
 
