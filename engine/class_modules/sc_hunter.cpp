@@ -2534,6 +2534,7 @@ public:
 
     // Pack Leader
     damage_affected_by wyverns_cry;
+    damage_affected_by takedown;
 
     // Sentinel
     bool stargazer = false;
@@ -2566,6 +2567,7 @@ public:
     affected_by.spirit_bond = parse_damage_affecting_aura( this, o()->mastery.spirit_bond );
     affected_by.tip_of_the_spear = parse_damage_affecting_aura( this, o()->talents.tip_of_the_spear_buff );
     affected_by.mongoose_fury = parse_damage_affecting_aura( this, o()->talents.mongoose_fury_buff );
+    affected_by.takedown = parse_damage_affecting_aura( this, o()->talents.takedown );
 
     affected_by.wyverns_cry = parse_damage_affecting_aura( this, o()->talents.howl_of_the_pack_leader_wyvern_buff );
 
@@ -2625,6 +2627,9 @@ public:
     if ( affected_by.wyverns_cry.direct )
       am *= 1 + o()->buffs.wyverns_cry->check_stack_value();
 
+    if ( affected_by.takedown.direct && o()->buffs.takedown->check() )
+      am *= 1 + o()->talents.takedown->effectN( affected_by.takedown.direct ).percent();
+
     return am;
   }
 
@@ -2647,6 +2652,9 @@ public:
 
     if ( affected_by.wyverns_cry.tick )
       am *= 1 + o()->buffs.wyverns_cry->check_stack_value();
+
+    if ( affected_by.takedown.tick && o()->buffs.takedown->check() )
+      am *= 1 + o()->talents.takedown->effectN( affected_by.takedown.tick ).percent();
 
     return am;
   }
@@ -3157,6 +3165,12 @@ struct takedown_t : public hunter_pet_attack_t<hunter_main_pet_t>
 
     // 2026-01-17: Takedown's pet damage spell effect has an energize baked in which is not reflected in-game. 
     energize_type = action_energize::NONE;
+  }
+
+  // 2027-01-02: Also deals 100% of the Hunter's Attack Power without the weapon, which is not reflected in spell data.
+  double bonus_da( const action_state_t* s ) const override
+  {
+    return hunter_pet_attack_t::bonus_da( s ) + o()->composite_total_attack_power_by_type( attack_power_type::NO_WEAPON );
   }
 };
 
