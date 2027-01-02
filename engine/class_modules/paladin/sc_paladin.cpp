@@ -4186,6 +4186,9 @@ void paladin_t::init_rng()
 {
   player_t::init_rng();
   init_rng_retribution();
+
+  divine_purpose_rng = get_accumulated_rng(
+      "divine_purpose", prd::find_constant( talents.divine_purpose->effectN( 1 ).percent() ) );
 }
 
 void paladin_t::init()

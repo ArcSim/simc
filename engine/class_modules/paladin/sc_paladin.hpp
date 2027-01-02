@@ -477,6 +477,8 @@ public:
   struct rppms_t {
   } rppm;
 
+  accumulated_rng_t* divine_purpose_rng;
+
   // Talents
   struct talents_t
   {
@@ -1752,7 +1754,7 @@ public:
     // Roll for Divine Purpose
     // 2024-08-04 Damage event of Hammer of Light cannot proc Divine Purpose, if you're Ret
     // (Although it is also likely that the driver being able to proc Divine Purpose is also a bug, but who knows
-    if ( triggers_divine_purpose && !( p->bugs && !is_hammer_of_light_main && is_hammer_of_light_cleave && p->specialization() == PALADIN_RETRIBUTION ) && p->talents.divine_purpose->ok() && this->rng().roll( p->talents.divine_purpose->effectN( 1 ).percent() ) )
+    if ( triggers_divine_purpose && !( p->bugs && !is_hammer_of_light_main && is_hammer_of_light_cleave && p->specialization() == PALADIN_RETRIBUTION ) && p->talents.divine_purpose->ok() && p->divine_purpose_rng->trigger() )
     {
       p->buffs.divine_purpose->trigger();
       p->procs.divine_purpose->occur();
