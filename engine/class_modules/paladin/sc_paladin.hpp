@@ -477,6 +477,8 @@ public:
   struct rppms_t {
   } rppm;
 
+  accumulated_rng_t* second_sunrise_rng;
+
   // Talents
   struct talents_t
   {
@@ -882,6 +884,7 @@ public:
   void cast_holy_armaments( player_t* target, armament usedArmament, armament_source src );
   void cast_lesser_armament( int amount, lesser_armament usedArmament );
   void trigger_greater_judgment( paladin_td_t* targetdata );
+  bool trigger_second_sunrise();
   bool get_how_availability() const;
   bool wings_up() const;
   bool templar() const;

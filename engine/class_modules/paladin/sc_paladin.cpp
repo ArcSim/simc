@@ -1718,6 +1718,8 @@ hammer_of_wrath_t::hammer_of_wrath_t( paladin_t* p, util::string_view name, util
     echo->crit_bonus_multiplier   = crit_bonus_multiplier;
     echo->triggers_higher_calling = true;
     echo->triggers_divine_resonance = false;
+    echo->triggers_highlords_judgment = triggers_highlords_judgment;
+    echo->attack_power_mod.direct = 1.43871;  // 1291678, not in spell data yet
     echo->base_multiplier *= p->talents.herald_of_the_sun.second_sunrise->effectN( 2 ).percent();
   }
   if ( p->specialization() == PALADIN_PROTECTION )
@@ -1782,15 +1784,12 @@ void hammer_of_wrath_t::impact( action_state_t* s )
     p()->active.sun_sear->execute();
   }
 
-  if ( triggers_second_sunrise && echo != nullptr && s->chain_target == 0 && p()->cooldowns.second_sunrise_icd->up() )
+  // Divine Toll's hammers are attempts as well, but do not hit again
+  if ( p()->trigger_second_sunrise() && triggers_second_sunrise && echo != nullptr )
   {
-    if ( rng().roll( p()->talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) )
-    {
-      p()->cooldowns.second_sunrise_icd->start();
-      // TODO(mserrano): verify this delay
-      echo->target = s->target;
-      echo->start_action_execute_event( 200_ms );
-    }
+    // TODO(mserrano): verify this delay
+    echo->target = s->target;
+    echo->start_action_execute_event( 200_ms );
   }
   if ( p()->sets->has_set_bonus( PALADIN_PROTECTION, MID2, B4 ) )
     ue->do_execute( s );
@@ -1821,6 +1820,15 @@ void paladin_t::trigger_greater_judgment( paladin_td_t* targetdata )
 
   if ( stack )
     targetdata->debuff.judgment->execute( stack );
+}
+
+bool paladin_t::trigger_second_sunrise()
+{
+  if ( !talents.herald_of_the_sun.second_sunrise->ok() || cooldowns.second_sunrise_icd->down() )
+    return false;
+
+  cooldowns.second_sunrise_icd->start();
+  return second_sunrise_rng->trigger();
 }
 
 struct divine_toll_t : public paladin_spell_t
@@ -4186,6 +4194,9 @@ void paladin_t::init_rng()
 {
   player_t::init_rng();
   init_rng_retribution();
+
+  second_sunrise_rng = get_accumulated_rng(
+      "second_sunrise", prd::find_constant( talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) );
 }
 
 void paladin_t::init()
