@@ -10773,17 +10773,6 @@ struct festering_scythe_t final : public festering_base_t
     aoe = -1;
   }
 
-  timespan_t gcd() const override
-  {
-    timespan_t t = festering_base_t::gcd();
-
-    // Festering scythe currently double dips the hasted gcd.
-    if ( p()->bugs )
-      t *= p()->composite_melee_haste();
-
-    return t;
-  }
-
   void execute() override
   {
     festering_base_t::execute();
@@ -10818,6 +10807,15 @@ struct festering_strike_t final : public festering_base_t
 
     if ( p()->talent.unholy.festering_scythe.ok() )
       p()->buffs.festering_scythe->trigger();
+  }
+
+  timespan_t gcd() const override
+  {
+    // The button starts the global cooldown of the spell that replaces it
+    if ( p()->buffs.festering_scythe->check() )
+      return replacement_action->gcd();
+
+    return festering_base_t::gcd();
   }
 };
 
