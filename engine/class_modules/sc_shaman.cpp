@@ -8684,7 +8684,6 @@ struct ascendance_t : public shaman_spell_t
 
     // Periodic effect for Enhancement handled by the buff
     dot_duration = base_tick_time = timespan_t::zero();
-    ancestor_trigger = ancestor_cast::CHAIN_LIGHTNING;
 
     // Cache pointer for MW tracking uses
     p()->action.ascendance = this;
@@ -8773,6 +8772,13 @@ struct ascendance_t : public shaman_spell_t
          p()->summon_ancestor(); //not pretty but we need to trigger rolls for all hits before the hits happen
         }
       }
+
+      // Ancestors summoned by the cast react to it too
+      if ( !background )
+      {
+        p()->trigger_ancestor( ancestor_cast::CHAIN_LIGHTNING, execute_state );
+      }
+
       for ( size_t i = 0; i < std::min( tl.size(), as<size_t>( data().effectN( 7 ).base_value() ) ); ++i )
       {
         p()->trigger_secondary_flame_shock( tl[ i ], spell_variant::ASCENDANCE );
