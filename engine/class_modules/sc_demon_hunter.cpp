@@ -7608,6 +7608,12 @@ struct blade_dance_base_t
     {
       attacks.back()->last_attack = true;
 
+      // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus.
+      if ( dh()->bugs )
+      {
+        attacks.back()->parse_effects( dh()->buff.enduring_torment );
+      }
+
       // Trail of Ruin is added to the final hit in the attack list
       if ( dh()->talent.havoc.trail_of_ruin->ok() && trail_of_ruin )
       {
@@ -7625,6 +7631,12 @@ struct blade_dance_base_t
       if ( first_blood_attacks.back() )
       {
         first_blood_attacks.back()->last_attack = true;
+
+        // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus.
+        if ( dh()->bugs )
+        {
+          first_blood_attacks.back()->parse_effects( dh()->buff.enduring_torment );
+        }
 
         // Trail of Ruin is added to the final hit in the attack list
         if ( dh()->talent.havoc.trail_of_ruin->ok() && trail_of_ruin )
