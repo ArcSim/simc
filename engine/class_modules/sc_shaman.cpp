@@ -1236,6 +1236,7 @@ public:
   unsigned dre_attempts;
   unsigned aws_counter;
   double lava_surge_attempts_normalized;
+  timespan_t void_flames_blp;
   unsigned stormflurry_chain;
 
   /// Rolling Thunder last trigger
@@ -1272,6 +1273,7 @@ public:
     action_t* elemental_blast;
     action_t* lava_burst_pf;
     action_t* void_meteor;
+    action_t* void_flames;
 
     action_t* lightning_rod;
 
@@ -1440,6 +1442,7 @@ public:
     buff_t* unlimited_power;
     buff_t* arc_discharge;
     buff_t* storm_swell;
+    buff_t* elemental_infusion;
     buff_t* amplification_core;
 
     buff_t* whirling_air;
@@ -1902,6 +1905,8 @@ public:
     const spell_data_t* mid2_elemental_4p;
     const spell_data_t* mid3_elemental_2p;
     const spell_data_t* mid3_elemental_4p;
+    const spell_data_t* mid3_enhancement_2p;
+    const spell_data_t* mid3_enhancement_4p;
   } spell;
 
   struct rng_obj_t
@@ -1909,6 +1914,7 @@ public:
     real_ppm_t* awakening_storms;
     real_ppm_t* lively_totems;
     real_ppm_t* totemic_rebound;
+    real_ppm_t* void_flames;
 
     shuffled_rng_t* ancient_fellowship;
     shuffled_rng_t* routine_communication;
@@ -1958,6 +1964,7 @@ public:
       dre_attempts( 0U ),
       aws_counter(0U),
       lava_surge_attempts_normalized( 0.0 ),
+      void_flames_blp( 0_ms ),
       tracker( this ),
       action(),
       pet( this ),
@@ -4512,7 +4519,7 @@ struct lightning_rod_damage_t : public shaman_spell_t
 struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
 {
   flametongue_weapon_spell_t( util::string_view n, shaman_t* player, weapon_t* /* w */ )
-    : shaman_spell_t( n, player, player->find_spell( 10444 ) )
+    : shaman_spell_t( n, player, player->find_spell( player->spell.mid3_enhancement_2p->ok() ? 1325588 : 10444 ) )
   {
     may_crit = background      = true;
 
@@ -4521,6 +4528,28 @@ struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
     if ( player->main_hand_weapon.type != WEAPON_NONE )
     {
       attack_power_mod.direct *= player->main_hand_weapon.swing_time.total_seconds() / 2.6;
+    }
+  }
+};
+
+struct void_flames_t : public shaman_spell_t
+{
+  explicit void_flames_t( shaman_t* player )
+    : shaman_spell_t( "void_flames", player, player->find_spell( 1325655 ) )
+  {
+    background = true;
+    base_aoe_multiplier = player->spell.mid3_enhancement_2p->effectN( 1 ).percent();
+  }
+
+  void execute() override
+  {
+    shaman_spell_t::execute();
+
+    if ( p()->spell.mid3_enhancement_4p->ok() )
+    {
+      p()->cooldown.strike->reset( false );
+      p()->cooldown.lava_lash->reset( false );
+      p()->buff.elemental_infusion->trigger();
     }
   }
 };
@@ -5282,6 +5311,21 @@ struct lava_lash_t : public shaman_attack_t
     p()->trigger_whirling_fire( execute_state );
 
     p()->trigger_splitstream( execute_state );
+
+    if ( p()->spell.mid3_enhancement_2p->ok() && !is_variant( spell_variant::TWW3_SPELL ) )
+    {
+      // 2026-12-24 -- Bad luck protection does not appear to count the time since the last Lava Lash
+      auto rppm = p()->rng_obj.void_flames;
+      auto interval = std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
+      rppm->set_accumulated_blp( p()->void_flames_blp - interval );
+      p()->void_flames_blp += interval;
+
+      if ( rppm->trigger() )
+      {
+        p()->void_flames_blp = 0_ms;
+        p()->action.void_flames->execute_on_target( execute_state->target );
+      }
+    }
 
     if ( p()->talent.lively_totems.ok() && p()->rng_obj.lively_totems_ptr->trigger() )
     {
@@ -10724,6 +10768,11 @@ void shaman_t::create_actions()
     action.void_meteor = new void_meteor_t( this );
   }
 
+  if ( spell.mid3_enhancement_2p->ok() )
+  {
+    action.void_flames = new void_flames_t( this );
+  }
+
   windfury_mh = new windfury_attack_t( "windfury_attack", this, find_spell( 25504 ), &( main_hand_weapon ) );
   flametongue = new flametongue_weapon_spell_t( "flametongue_attack", this,
       specialization() == SHAMAN_ENHANCEMENT
@@ -11565,6 +11614,8 @@ void shaman_t::init_spells()
   spell.mid2_elemental_4p            = sets->set( SHAMAN_ELEMENTAL, MID2, B4 );
   spell.mid3_elemental_2p = sets->set( SHAMAN_ELEMENTAL, MID3, B2 );
   spell.mid3_elemental_4p = sets->set( SHAMAN_ELEMENTAL, MID3, B4 );
+  spell.mid3_enhancement_2p = sets->set( SHAMAN_ENHANCEMENT, MID3, B2 );
+  spell.mid3_enhancement_4p = sets->set( SHAMAN_ENHANCEMENT, MID3, B4 );
 
   // Misc spell-related init
   max_active_flame_shock   = as<unsigned>( find_spell( 470411 )->max_targets() );
@@ -12843,6 +12894,8 @@ void shaman_t::create_buffs()
     ->set_default_value_from_effect( 1 )
     ->set_stack_behavior( buff_stack_behavior::ASYNCHRONOUS )
     ->set_trigger_spell( spell.mid3_elemental_4p );
+  buff.elemental_infusion = make_buff( this, "elemental_infusion", find_spell( 1325669 ) )
+    ->set_trigger_spell( spell.mid3_enhancement_4p );
 
   buff.master_of_the_elements = make_buff( this, "master_of_the_elements", talent.master_of_the_elements->effectN(1).trigger() )
           ->set_default_value( talent.master_of_the_elements->effectN( 2 ).percent() );
@@ -13162,6 +13215,7 @@ void shaman_t::init_rng()
   rng_obj.awakening_storms = get_rppm( "awakening_storms", talent.awakening_storms );
   rng_obj.lively_totems = get_rppm( "lively_totems", talent.lively_totems );
   rng_obj.totemic_rebound = get_rppm( "totemic_rebound", talent.totemic_rebound );
+  rng_obj.void_flames = get_rppm( "void_flames", spell.mid3_enhancement_2p );
 
   if ( options.ancient_fellowship_positive == 0 ) {
     options.ancient_fellowship_positive = as<unsigned>( talent.ancient_fellowship->effectN( 3 ).base_value() );
@@ -13344,6 +13398,7 @@ void shaman_t::apply_action_effects( parse_effects_t* a )
   eff::source_eff_builder_t( buff.lightning_strikes ).build( a );
   eff::source_eff_builder_t( buff.ascendance ).build( a );
   eff::source_eff_builder_t( buff.hot_hand ).build( a );
+  eff::source_eff_builder_t( buff.elemental_infusion ).build( a );
   eff::source_eff_builder_t( buff.arc_discharge ).build( a );
   eff::source_eff_builder_t( buff.whirling_earth )
     .add_affect_list( affect_list_t( 1 ).remove_spell( 467283 ) ) // Splitstream Sundering
@@ -14013,6 +14068,7 @@ void shaman_t::reset()
   aws_counter                    = 0U;
   stormflurry_chain = 0U;
   lava_surge_attempts_normalized = 0.0;
+  void_flames_blp = 0_ms;
   action.ti_trigger = nullptr;
 
   pet.all_wolves.clear();
