@@ -2119,15 +2119,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
     void execute() override
     {
-      if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-           p()->talents.greater_judgment->ok() )
-      {
-        auto tl = target_list();
-        for ( size_t i = 0; i < std::min( as<size_t>( n_targets() ), tl.size() ); i++ )
-        {
-          p()->trigger_greater_judgment( td( tl[ i ] ) );
-        }
-      }
       snapshot_state( pre_execute_state, amount_type( pre_execute_state ) );
       holy_power_consumer_t::execute();
       if ( p()->talents.templar.shake_the_heavens->ok() )
@@ -2200,14 +2191,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
    void execute() override
    {
-     if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-          p()->talents.greater_judgment->ok() )
-     {
-       auto tl = target_list();
-       if ( tl.size() )
-        p()->trigger_greater_judgment( td( tl[ 0 ] ) );
-     }
-
      // Snapshot the cleave bonus before the primary hit consumes or procs Divine Purpose.
      auto state = static_cast<state_t*>( cleave_hammer->get_state() );
      state->divine_purpose_mult =
@@ -3971,6 +3954,17 @@ void paladin_t::apply_target_action_effects(action_t* a)
   assert( action );
 
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::judgment, false ), spells.judgment_debuff );
+  // Hammer of Light has Greater Judgment's bonus by itself if the target does not have that debuff. With the tier set
+  // the target never has it, as Corrupted Judgment replaces it.
+  if ( specialization() == PALADIN_RETRIBUTION && talents.templar.undisputed_ruling->ok() &&
+       talents.greater_judgment->ok() &&
+       ( a->id == spells.templar.hammer_of_light_driver->id() || a->id == spells.templar.hammer_of_light->id() ) )
+  {
+    bool is_replaced = bugs && sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 );
+    action->parse_target_effects( [ is_replaced ]( actor_target_data_t* t ) {
+      return is_replaced || !static_cast<paladin_td_t*>( t )->debuff.judgment->check();
+    }, find_spell( 197277 ) );
+  }
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::sanctify ), spells.sanctify );
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::consecration ), spells.consecration );
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::seal_of_reprisal ), spells.seal_of_reprisal );

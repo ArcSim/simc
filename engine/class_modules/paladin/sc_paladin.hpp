@@ -1526,6 +1526,14 @@ public:
       d->adjust_duration(
           timespan_t::from_millis( p->talents.herald_of_the_sun.endless_gleam->effectN( 2 ).base_value() ) );
     }
+
+    // Undisputed Ruling's Judgment does not increase the damage of the hit that applies it
+    if ( is_hammer_of_light_cleave && ab::result_is_hit( s->result ) && p->specialization() == PALADIN_RETRIBUTION &&
+         p->talents.templar.undisputed_ruling->ok() && p->talents.greater_judgment->ok() )
+    {
+      p->trigger_greater_judgment( this->td( s->target ) );
+    }
+
     ab::impact( s );
 
     if ( !is_hammer_of_light_cleave && p->talents.templar.hammerfall->ok() && p->cooldowns.hammerfall_icd->up() )
