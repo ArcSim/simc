@@ -3012,8 +3012,16 @@ struct dawnlight_aoe_t : public paladin_spell_t
     may_dodge = may_parry = may_miss = false;
     background                       = true;
     aoe                              = -1;
-    reduced_aoe_targets              = p->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 1 ).base_value();
+    reduced_aoe_targets              = p->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 2 ).base_value();
     target_filter_callback           = secondary_targets_only();
+  }
+
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    paladin_spell_t::snapshot_state( s, rt );
+
+    // The target with Dawnlight counts toward the reduction, even though it is not hit
+    s->n_targets++;
   }
 };
 
