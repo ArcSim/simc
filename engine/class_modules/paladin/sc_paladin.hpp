@@ -1125,12 +1125,14 @@ struct corrupted_buff_t:public buff_t
   void start( int stacks, double value, timespan_t duration ) override;
   void expire_override( int expiration_stacks, timespan_t remaining_duration ) override;
   void reset() override;
+  void trigger_from_judgments( int judgments );
 
   private:
     void schedule_threshold();
 
     paladin_t* p;
     timespan_t threshold;
+    timespan_t accumulated_blp;
     event_t* threshold_event;
 };
 
@@ -1168,6 +1170,7 @@ public:
   bool hasted_cd;
 
   bool clears_judgment;
+  int judgments_cleared;
 
   bool triggers_higher_calling;
 
@@ -1176,6 +1179,7 @@ public:
       affected_by( affected_by_t() ),
       hasted_cd( false ),
       clears_judgment( false ),
+      judgments_cleared( 0 ),
       triggers_higher_calling( false )
   {
     ab::track_cd_waste = s->cooldown() > 0_ms || s->charge_cooldown() > 0_ms;
@@ -1273,10 +1277,7 @@ public:
         if ( td->debuff.judgment->up() )
         {
           td->debuff.judgment->decrement();
-          if ( p()->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && !p()->buffs.corrupted->up() )
-          {
-            p()->buffs.corrupted->trigger();
-          }
+          judgments_cleared++;
         }
       }
     }
@@ -1599,7 +1600,7 @@ public:
       num_hopo_spent = 3.0;
     }
 
-
+    ab::judgments_cleared = 0;
     ab::execute();
 
     if ( triggers_endless_gleam && is_divine_storm && ab::execute_state->n_targets > 1 )
@@ -1756,6 +1757,13 @@ public:
     {
       p->buffs.divine_purpose->trigger();
       p->procs.divine_purpose->occur();
+    }
+
+    // Hammer of Light consumes Corrupted Judgment, but never procs Corrupted
+    if ( ab::clears_judgment && !is_hammer_of_light_cleave &&
+         p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) )
+    {
+      p->buffs.corrupted->trigger_from_judgments( ab::judgments_cleared );
     }
 
     if ( p->talents.faiths_armor->ok() )

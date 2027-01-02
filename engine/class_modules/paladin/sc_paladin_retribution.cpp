@@ -48,9 +48,27 @@ void corrupted_buff_t::expire_override( int expiration_stacks, timespan_t remain
   event_t::cancel( threshold_event );
 }
 
+// 2026-12-30 -- Currently on PTR it appears that every target that loses its Corrupted Judgment has to succeed in a roll
+// of its own. A success while the buff is up does nothing but reset bad luck protection.
+void corrupted_buff_t::trigger_from_judgments( int judgments )
+{
+  accumulated_blp += std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
+  rppm->set_accumulated_blp( accumulated_blp );
+  double chance = rppm->proc_chance();
+  rppm->set_last_trigger_attempt( sim->current_time() );
+
+  if ( judgments == 0 || !rng().roll( std::pow( chance, judgments ) ) )
+    return;
+
+  accumulated_blp = 0_ms;
+  if ( !check() )
+    execute();
+}
+
 void corrupted_buff_t::reset()
 {
   buff_t::reset();
+  accumulated_blp = 0_ms;
   threshold_event = nullptr;
 }
 
