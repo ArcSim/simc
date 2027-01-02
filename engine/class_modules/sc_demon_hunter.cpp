@@ -5104,7 +5104,7 @@ struct metamorphosis_t : public mass_acceleration_trigger_t<demon_hunter_spell_t
     metamorphosis_impact_t( util::string_view name, demon_hunter_t* p )
       : demon_hunter_spell_t( name, p, p->find_spell( 200166 ) )
     {
-      background = dual = true;
+      background = dual = not_a_proc = true;
       aoe               = -1;
     }
   };
@@ -5775,7 +5775,7 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
     the_hunt_damage_t( util::string_view n, demon_hunter_t* p )
       : demon_hunter_spell_t( fmt::format( "{}_damage", n ), p, p->spec.the_hunt_impact )
     {
-      dual          = true;
+      dual = not_a_proc = true;
       impact_action = p->active.the_hunt_dot;
 
       // 09/20/2026 The Hunt does not benefit from chaotic disposition
@@ -8267,7 +8267,7 @@ struct felblade_t : public inertia_trigger_t<demon_hunter_attack_t>
     felblade_damage_t( util::string_view name, demon_hunter_t* p )
       : demon_hunter_attack_t( name, p, p->spell.felblade_damage )
     {
-      background = dual               = true;
+      background = dual = not_a_proc  = true;
       gain                            = p->get_gain( "felblade" );
       affected_by.chaotic_disposition = p->talent.havoc.chaotic_disposition->ok();
     }
@@ -8716,6 +8716,7 @@ struct throw_glaive_t : public demon_hunter_attack_t
         case glaive_source::SCREAMING_BRUTALITY_SLASH_PROC_THROW:
           // slash procs have one multiplier
           base_multiplier *= p->talent.havoc.screaming_brutality->effectN( 1 ).percent();
+          not_a_proc = true;
           break;
         case glaive_source::SCREAMING_BRUTALITY_BLADE_DANCE_THROW:
         case glaive_source::SCREAMING_BRUTALITY_DEATH_SWEEP_THROW:
