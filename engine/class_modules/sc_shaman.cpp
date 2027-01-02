@@ -3106,7 +3106,8 @@ public:
   {
     base_t::execute();
 
-    if ( !special )
+    // [BUG] 2027-01-01: In-game, Windlash does not consume Flurry
+    if ( !special && ( !p()->bugs || this->id == 1 || this->id == 2 ) )
     {
       p()->buff.flurry->decrement();
     }
