@@ -6353,10 +6353,25 @@ void midnights_edge( special_effect_t& effect )
 // 1323468 Vestiges of the Void 2pc
 void echoes_of_midnight( special_effect_t& effect )
 {
-  auto missile = effect.player->find_spell( 1323699 );
-  auto dot     = create_proc_action<generic_proc_t>( "lingering_infinity", effect, missile->effectN( 1 ).trigger() );
+  // The tooltip says Cosmic, the spell is Physical and its ticks lose to armor in the logs. Periodic damage ignores
+  // armor by default.
+  struct lingering_infinity_t final : public generic_proc_t
+  {
+    lingering_infinity_t( const special_effect_t& e, std::string_view n, const spell_data_t* s )
+      : generic_proc_t( e, n, s )
+    {
+    }
 
-  dot->school       = SCHOOL_COSMIC;  // spelldata says physical, tooltip says cosmic
+    double composite_target_ta_multiplier( player_t* t ) const override
+    {
+      return generic_proc_t::composite_target_ta_multiplier( t ) *
+             ( 1.0 - util::calculate_armor_resist( player->composite_player_target_armor( t ), player->current.armor_coeff ) );
+    }
+  };
+
+  auto missile = effect.player->find_spell( 1323699 );
+  auto dot = create_proc_action<lingering_infinity_t>( "lingering_infinity", effect, missile->effectN( 1 ).trigger() );
+
   dot->base_td      = effect.driver()->effectN( 1 ).average( effect );
   dot->travel_speed = missile->missile_speed();
 
