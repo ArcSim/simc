@@ -9545,7 +9545,9 @@ double warrior_t::composite_armor_multiplier() const
 
  // Generally Modify Armor% (101)
 
-  ar *= 1.0 + reinforced_plates_armor_mult;
+  // Arms and Fury already get it with the passive effects in player_t::init_base_stats
+  if ( specialization() != WARRIOR_ARMS && specialization() != WARRIOR_FURY )
+    ar *= 1.0 + reinforced_plates_armor_mult;
 
   ar *= 1.0 + talents.protection.armor_specialization -> effectN( 1 ).percent();
 
