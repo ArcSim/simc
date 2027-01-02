@@ -8547,6 +8547,7 @@ struct inner_demon_t : public demon_hunter_spell_t
     : demon_hunter_spell_t( name, p, p->spec.inner_demon_damage )
   {
     aoe = -1;
+    reduced_aoe_targets = p->talent.havoc.inner_demon->effectN( 2 ).base_value();
   }
 };
 
