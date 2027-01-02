@@ -1207,6 +1207,9 @@ public:
   /// Lightning Strikes counter
   unsigned ls_counter;
 
+  /// Maelstrom Weapon consumed since the last Doom Winds from Ascendance
+  unsigned asc_dw_counter;
+
   /// MID2 Enhancement 4PC multiplier stack
   std::deque<double> mid2_enh_4pc_mul;
 
@@ -1237,31 +1240,11 @@ public:
   unsigned dre_attempts;
   unsigned aws_counter;
   double lava_surge_attempts_normalized;
+  timespan_t void_flames_blp;
+  unsigned stormflurry_chain;
 
-  // Ascendance's Maelstrom Weapon Doom Winds: spender casts since the last proc (rise rule), when that
-  // proc happened, and whether the Doom Winds being triggered comes from a proc (12.2: shorter buff)
-  unsigned asc_dw_casts;
-  unsigned asc_dw_mw_spent;
-  timespan_t asc_dw_last_proc;
-  bool asc_dw_mw_trigger;
-  // Deeply Rooted Elements what-if rise rule: spender casts since the last proc, and when it happened
-  unsigned dre_casts;
-  timespan_t dre_last_proc;
-
-  // 12.2 Arc Discharge (Tempest resets Lava Lash, which deals more damage and casts a strike): active
-  // for this actor, and the running strike's damage multiplier
-  bool ad_122;
-  double ad_122_strike_mul;
-  // Until build 71601 every stack added to the free strike, and the strike neither spent Stormblast nor Stormflurried
-  bool ad_122_stacks_add;
-  bool ad_122_strike_procs;
-  // 12.2 Windlash: its own weapon damage percent instead of the auto attack bonus
-  bool windlash_122;
-  // Stormblast state of the free strike: its own from build 71601, before that the last cast strike's
-  bool ad_strike_stormblast;
-  // 12.2 tier 2pc: time of the last Lava Lash roll for Void Flames
-  timespan_t void_flames_last_roll;
-  timespan_t void_flames_dry_time;
+  /// Master of the Elements bonus of the last Voltaic Blaze, inherited by the Flame Shocks it applies
+  double voltaic_blaze_mote;
 
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
@@ -1297,18 +1280,14 @@ public:
     action_t* elemental_blast;
     action_t* lava_burst_pf;
     action_t* void_meteor;
+    action_t* void_flames;
 
     action_t* lightning_rod;
 
     action_t* stormflurry_ss;
     action_t* stormflurry_ws;
-
-    // 12.2 Arc Discharge: the strike a buffed Lava Lash casts
-    action_t* stormstrike_ad;
-    action_t* windstrike_ad;
-
-    // 12.2 tier 2pc
-    action_t* void_flames;
+    action_t* arc_discharge_ss;
+    action_t* arc_discharge_ws;
 
     action_t* stormblast;
     action_t* ascendance_damage;
@@ -1471,8 +1450,8 @@ public:
     buff_t* tempest;
     buff_t* unlimited_power;
     buff_t* arc_discharge;
-    buff_t* elemental_infusion;
     buff_t* storm_swell;
+    buff_t* elemental_infusion;
     buff_t* amplification_core;
 
     buff_t* whirling_air;
@@ -1512,19 +1491,6 @@ public:
     double earthquake_spell_power_coefficient = 0.3884;
 
     double imbuement_mastery_base_chance = 0.07;
-    // 12.2 tier 2pc: Void Flames is a normal RPPM (at most 3.5 s count between two Lava Lashes, bad luck protection);
-    // 0 = no protection and a flat highest chance per Lava Lash, void_flames_cap
-    bool void_flames_rppm = true;
-    double void_flames_cap = 0.5;
-    // 12.2 tier 4pc: Void Flames resets Lava Lash / Stormstrike. PTR logs: the Lava Lash reset did nothing before
-    // 12.2.0.71601 and works since, with no change in the spell data; the Stormstrike one cannot be told from logs
-    bool mid3_reset_ll = true;
-    bool mid3_reset_ss = true;
-    // 12.2 tier: reproduce the old PTR bug where Shadowflame Weapon stopped melee Hot Hand procs
-    bool shadowflame_hot_hand_bug = false;
-    // 12.2 PTR: multiplier on Shadowflame Attack. 1 = its data, which 2 of 3 logged players match; the rest hit for 1.2x
-    // from an unknown source
-    double shadowflame_attack_mul = 1.0;
     double lively_totems_base_chance = 0.06;
 
     // Surging totem whiff
@@ -1538,51 +1504,7 @@ public:
 
     // Chance on Crash Lightning target to sit in the Crash Lightning (Unleashed) puddle
     double crash_lightning_su_hit_chance = 0.9;
-
-    // Ascendance's Maelstrom Weapon Doom Winds, experimental 12.2 rule (fitted to PTR logs): a chance that rises
-    // with the Maelstrom Weapon spent since the last Doom Winds.
-    // Casts in the Doom Winds window after a proc neither count nor proc. Exactly one rule runs:
-    // -1 = by game data (12.2 data has no deck: the rise rule; live: the deck), 0 = deck, 1 = rise.
-    int asc_dw_rise = -1;
-    double asc_dw_rise_base = 0.0;
-    // One roll per spender: chance = base + cast_step x stacks in the cast + mw_step x stacks spent since the last
-    // Doom Winds, a proc or a cast Ascendance (fit to 12.2 PTR logs)
-    double asc_dw_rise_cast_step = 0.02;
-    double asc_dw_rise_mw_step = 0.01;
-    int asc_dw_rise_asc_reset = 1;
-    // The earlier rule, used when cast_step is 0: every stack rolls base + step x spender casts since the last proc
-    double asc_dw_rise_step = 0.012;
-    // Seconds a proc's Doom Winds lasts; 0 = game data (12.2 data: 4 s, live: the buff's own duration)
-    double asc_dw_proc_duration = 0.0;
-    // Deeply Rooted Elements what-if (no game data): 0 = the deck, 1 = a per-stack chance rising per spender cast
-    // (base + step x casts since the last proc), no rolls while the proc's Ascendance window runs. The default
-    // base and step match the 12.2 Stormbringer Ascendance build at the data duration; shorter durations need a
-    // larger step.
-    int dre_rise = 0;
-    double dre_rise_base = 0.0;
-    double dre_rise_step = 0.0038;
-    // Seconds a DRE Ascendance lasts; 0 = game data (6 s, 8 s with Thorim's Invocation). Its Doom Winds lasts
-    // Thorim's Invocation's bonus longer, as with the data duration.
-    double dre_duration = 0.0;
-    // 1 = a DRE proc's Doom Winds lasts exactly as long as its Ascendance (no Thorim's Invocation bonus).
-    int dre_dw_match = 0;
-
-    // Enhancement Arc Discharge: -1 = by game data (12.2 data: the Lava Lash version, live: the Chain
-    // Lightning version), 0 = Chain Lightning version, 1 = Lava Lash version (needs 12.2 data)
-    int ad_122 = -1;
-    // 12.2 Arc Discharge strike effectiveness counts every stack the Lava Lash had: -1 = by game data (yes until build
-    // 71601 flagged the buff's effects as not stacking), 0 = always 1 stack's worth, 1 = on
-    int ad_122_strike_stacks = -1;
-    // 12.2 Arc Discharge strike spends a Stormblast stack and can Stormflurry: -1 = by game data (from build 71601),
-    // 0 = off (it repeats the last cast strike's Stormblast), 1 = on
-    int ad_122_strike_procs = -1;
-    // Windlash hits for its data's 433% weapon damage, without the auto attack bonus normal swings get (12.2 logs: 0.83
-    // of a normal swing; live logs: about 1): -1 = by game data (12.2 data: on, live: off), 0 = like a normal swing, 1 = on
-    int windlash_122 = -1;
   } options;
-
-  // Master of the Elements bonus of the last Voltaic Blaze, for the Flame Shocks it applies
-  double voltaic_blaze_moe = 0.0;
 
   // Cooldowns
   struct
@@ -1988,12 +1910,12 @@ public:
     const spell_data_t* tww3_farseer_4pc;
     const spell_data_t* tww3_stormbringer_2pc;
     const spell_data_t* tww3_stormbringer_4pc;
-    const spell_data_t* mid3_enh_2pc;
-    const spell_data_t* mid3_enh_4pc;
     const spell_data_t* mid2_elemental_2p;
     const spell_data_t* mid2_elemental_4p;
     const spell_data_t* mid3_elemental_2p;
     const spell_data_t* mid3_elemental_4p;
+    const spell_data_t* mid3_enhancement_2p;
+    const spell_data_t* mid3_enhancement_4p;
   } spell;
 
   struct rng_obj_t
@@ -2001,6 +1923,7 @@ public:
     real_ppm_t* awakening_storms;
     real_ppm_t* lively_totems;
     real_ppm_t* totemic_rebound;
+    real_ppm_t* void_flames;
 
     shuffled_rng_t* ancient_fellowship;
     shuffled_rng_t* routine_communication;
@@ -2043,27 +1966,16 @@ public:
       lava_surge_during_lvb( false ),
       buffer_tier( false ),
       ls_counter( 0U ),
+      asc_dw_counter( 0U ),
       raptor_glyph( false ),
       dre_samples( "dre_tracker", false ),
       dre_uptime_samples( "dre_uptime_tracker", false ),
       lvs_samples( "lvs_tracker", false ),
       dre_attempts( 0U ),
       aws_counter(0U),
-      asc_dw_casts( 0U ),
-      asc_dw_mw_spent( 0U ),
-      asc_dw_last_proc( timespan_t::min() ),
-      asc_dw_mw_trigger( false ),
-      dre_casts( 0U ),
-      dre_last_proc( timespan_t::min() ),
-      ad_122( false ),
-      ad_122_strike_mul( 1.0 ),
-      ad_122_stacks_add( false ),
-      ad_122_strike_procs( false ),
-      windlash_122( false ),
-      ad_strike_stormblast( false ),
-      void_flames_last_roll( timespan_t::zero() ),
-      void_flames_dry_time( timespan_t::zero() ),
       lava_surge_attempts_normalized( 0.0 ),
+      void_flames_blp( 0_ms ),
+      voltaic_blaze_mote( 0.0 ),
       tracker( this ),
       action(),
       pet( this ),
@@ -2179,7 +2091,6 @@ public:
   void trigger_mid3_elemental_4pc( player_t* target );
   void trigger_elemental_assault( const action_state_t* state );
   void trigger_stormflurry( const action_state_t* state );
-  void trigger_stormflurry( action_t* strike, player_t* target, bool stormblast, unsigned n_chain = 0U );
   void trigger_imbuement_mastery( const action_state_t* state );
   void trigger_whirling_fire( const action_state_t* state );
   void trigger_stormblast( const action_state_t* state );
@@ -2192,16 +2103,13 @@ public:
   void trigger_awakening_storms( const action_state_t* state );
   void trigger_earthsurge( const action_state_t* state, double mul = 1.0 );
   void trigger_whirling_air( const action_state_t* state );
-  timespan_t asc_dw_proc_duration() const;
-  timespan_t dre_duration() const;
   void trigger_splitstream( const action_state_t* state );
   void trigger_thunderstrike_ward( const action_state_t* state );
   void trigger_earthen_rage( const action_state_t* state );
   void trigger_totemic_rebound( const action_state_t* state, bool whirl = false, timespan_t delay = 300_ms );
   void trigger_ancestor( ancestor_cast cast, const action_state_t* state );
   void trigger_arc_discharge( const action_state_t* state );
-  void trigger_arc_discharge_strike( player_t* target, int stacks );
-  void trigger_void_flames( player_t* target );
+  void trigger_arc_discharge_strike( player_t* target );
   void trigger_lively_totems( const action_state_t* state );
   void trigger_tww3_totemic_enh_2pc( const action_state_t* state );
   void trigger_elemental_overflow( const action_state_t* state, action_t* trigger );
@@ -3028,6 +2936,20 @@ public:
     return mul;
   }
 
+  double composite_persistent_multiplier( const action_state_t* state ) const override
+  {
+    double m = ab::composite_persistent_multiplier( state );
+
+    // 2026-12-27 -- Effect 6 only lists heals, in-game every spell that consumes the buff gets it
+    if ( affected_by_ans_cast_time && p()->buff.ancestral_swiftness->check() && !ab::background &&
+         !( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() ) )
+    {
+      m *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
+    }
+
+    return m;
+  }
+
   double cost_pct_multiplier() const override
   {
     double c = ab::cost_pct_multiplier();
@@ -3195,11 +3117,6 @@ public:
 
   }
 
-  virtual bool consumes_flurry() const
-  {
-    return !special;
-  }
-
   void init_finished() override
   {
     if ( may_proc_flametongue )
@@ -3224,7 +3141,8 @@ public:
   {
     base_t::execute();
 
-    if ( consumes_flurry() )
+    // [BUG] 2027-01-01: In-game, Windlash does not consume Flurry
+    if ( !special && ( !p()->bugs || this->id == 1 || this->id == 2 ) )
     {
       p()->buff.flurry->decrement();
     }
@@ -3384,24 +3302,11 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
     lr_event = nullptr;
   }
 
-  // The cast that will use up Ancestral Swiftness, Lava Burst has the bonus in its state
-  bool uses_ancestral_swiftness() const
-  {
-    return affected_by_ans_cast_time && !background && id != 51505 && p()->buff.ancestral_swiftness->check() &&
-           !( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() );
-  }
-
   double action_multiplier() const override
   {
     double m = base_t::action_multiplier();
 
-    if ( uses_ancestral_swiftness() )
-    {
-      m *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
-    }
-
-    // Flame Shock takes it as a snapshot
-    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() && id != 188389 )
+    if ( affected_by_master_of_the_elements && p()->talent.master_of_the_elements.ok() )
     {
       m *= 1.0 + p()->buff.master_of_the_elements->value();
     }
@@ -3422,8 +3327,8 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
       m *= 1.0 + p()->buff.mid2_ele_4pc_builder->data().effectN( 1 ).percent();
     }
 
-    // Lava Burst has it in its state
-    if ( affected_by_potm && p()->buff.power_of_the_maelstrom->up() && id != 51505 )
+    // Lava Burst snapshots it, see lava_burst_t
+    if ( affected_by_potm && id != 51505 && p()->buff.power_of_the_maelstrom->up() )
     {
       m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
     }
@@ -3450,7 +3355,7 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
   {
     base_t::execute();
 
-    if ( affected_by_master_of_the_elements && (!background || id == 188389) && p()->buff.master_of_the_elements->check() )
+    if ( affected_by_master_of_the_elements && !background && p()->buff.master_of_the_elements->check() )
     {
       p()->buff.master_of_the_elements->decrement();
       proc_moe->occur();
@@ -4661,15 +4566,9 @@ struct lightning_rod_damage_t : public shaman_spell_t
 struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
 {
   flametongue_weapon_spell_t( util::string_view n, shaman_t* player, weapon_t* /* w */ )
-    : shaman_spell_t( n, player, player->find_spell( player->spell.mid3_enh_2pc->ok() ? 1325588 : 10444 ) )
+    : shaman_spell_t( n, player, player->find_spell( player->spell.mid3_enhancement_2p->ok() ? 1325588 : 10444 ) )
   {
     may_crit = background      = true;
-
-    // 12.2 PTR logs (32 players, Dec 8-17): 20 players match the data, 12 hit for 1.2x it, none in between
-    if ( player->spell.mid3_enh_2pc->ok() )
-    {
-      base_multiplier *= player->options.shadowflame_attack_mul;
-    }
 
     snapshot_flags          = STATE_AP;
 
@@ -4680,48 +4579,24 @@ struct flametongue_weapon_spell_t : public shaman_spell_t  // flametongue_attack
   }
 };
 
-// 12.2 tier 2pc: Lava Lash erupts Void Flames on the target and splashes nearby enemies
 struct void_flames_t : public shaman_spell_t
 {
-  void_flames_t( shaman_t* player ) : shaman_spell_t( "void_flames", player, player->find_spell( 1325655 ) )
+  explicit void_flames_t( shaman_t* player )
+    : shaman_spell_t( "void_flames", player, player->find_spell( 1325655 ) )
   {
-    background = may_crit = true;
-    aoe = as<int>( data().max_targets() );
-  }
-
-  double composite_target_multiplier( player_t* t ) const override
-  {
-    double m = shaman_spell_t::composite_target_multiplier( t );
-
-    // Nearby enemies take 2pc effect #1 percent of the primary hit
-    if ( t != target )
-    {
-      m *= p()->spell.mid3_enh_2pc->effectN( 1 ).percent();
-    }
-
-    return m;
+    background = true;
+    base_aoe_multiplier = player->spell.mid3_enhancement_2p->effectN( 1 ).percent();
   }
 
   void execute() override
   {
     shaman_spell_t::execute();
 
-    // 12.2 tier 4pc: reset Stormstrike and Lava Lash, Elemental Infusion
-    if ( p()->spell.mid3_enh_4pc->ok() )
+    if ( p()->spell.mid3_enhancement_4p->ok() )
     {
-      auto strike_charges = p()->cooldown.strike->current_charge;
-      if ( p()->options.mid3_reset_ss )
-      {
-        p()->cooldown.strike->reset( false );
-      }
-      if ( p()->options.mid3_reset_ll )
-      {
-        p()->cooldown.lava_lash->reset( false );
-      }
+      p()->cooldown.strike->reset( false );
+      p()->cooldown.lava_lash->reset( false );
       p()->buff.elemental_infusion->trigger();
-      sim->print_debug( "{} void_flames 4pc reset strike_up={} lava_lash_up={} strike_charges={}->{}", p()->name(),
-                        p()->cooldown.strike->up(), p()->cooldown.lava_lash->up(), strike_charges,
-                        p()->cooldown.strike->current_charge );
     }
   }
 };
@@ -4785,11 +4660,6 @@ struct crash_lightning_attack_t : public shaman_attack_t
     {
       assert( stormflurry_chain > 0 );
       m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
-    }
-
-    if ( strike_type == strike_variant::ARC_DISCHARGE )
-    {
-      m *= p()->ad_122_strike_mul;
     }
 
     // MID2 enhancement 4 piece applies the average of the on-going snapshotted Static Charge
@@ -4889,6 +4759,11 @@ struct stormstrike_attack_t : public shaman_attack_t
     weapon = w;
     school = SCHOOL_PHYSICAL;
 
+    if ( strike_type == strike_variant::ARC_DISCHARGE )
+    {
+      base_multiplier *= player->buff.arc_discharge->data().effectN( 3 ).percent();
+    }
+
     if ( player->talent.stormblast.ok() )
     {
       std::string name_str { "stormblast_" };
@@ -4929,11 +4804,6 @@ struct stormstrike_attack_t : public shaman_attack_t
     {
       assert( stormflurry_chain > 0 );
       m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
-    }
-
-    if ( strike_type == strike_variant::ARC_DISCHARGE )
-    {
-      m *= p()->ad_122_strike_mul;
     }
 
     return m;
@@ -4991,33 +4861,24 @@ struct windlash_t : public shaman_attack_t
     background = repeating = may_miss = may_dodge = may_parry = ignores_armor = true;
     may_proc_ability_procs = may_glance = special = false;
     weapon                                        = w;
-    weapon_multiplier                             = 1.0;
     base_execute_time                             = w->swing_time;
     trigger_gcd                                   = timespan_t::zero();
-  }
-
-  // In game Windlash swings faster with Flurry up, but does not take a charge of it
-  bool consumes_flurry() const override
-  {
-    return !p()->bugs;
-  }
-
-  double action_multiplier() const override
-  {
-    double m = shaman_attack_t::action_multiplier();
-
-    if ( p()->windlash_122 )
-    {
-      m *= data().effectN( 1 ).percent() / p()->auto_attack_multiplier;
-    }
-
-    return m;
   }
 
   // Windlash is a special ability, but treated as an autoattack in terms of proccing
   proc_types proc_type() const override
   {
     return PROC1_MELEE;
+  }
+
+  double action_multiplier() const override
+  {
+    double m = shaman_attack_t::action_multiplier();
+
+    // Cancel out autoattack multiplier, use "weapon damage%" instead
+    m /= player->auto_attack_multiplier;
+
+    return m;
   }
 
   timespan_t execute_time() const override
@@ -5497,33 +5358,26 @@ struct lava_lash_t : public shaman_attack_t
   {
     shaman_attack_t::execute();
 
-    // 12.2 Arc Discharge: the damage bonus comes from the buff's own data; the buffed Lava Lash spends a
-    // stack and casts a strike
-    if ( p()->ad_122 && !is_variant( spell_variant::TWW3_SPELL ) && p()->buff.arc_discharge->check() )
-    {
-      auto stacks = p()->buff.arc_discharge->check();
-      p()->buff.arc_discharge->decrement();
-      // A spend that leaves a stack fires effect #2 again (PTR logs), so Lava Lash is ready at once; the last
-      // stack leaves the normal cooldown running
-      if ( p()->buff.arc_discharge->check() )
-      {
-        cooldown->adjust(
-          timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
-      }
-      p()->trigger_arc_discharge_strike( execute_state->target, stacks );
-    }
-
-    if ( p()->spell.mid3_enh_2pc->ok() && !is_variant( spell_variant::TWW3_SPELL ) &&
-         result_is_hit( execute_state->result ) )
-    {
-      p()->trigger_void_flames( execute_state->target );
-    }
-
     p()->trigger_elemental_assault( execute_state );
 
     p()->trigger_whirling_fire( execute_state );
 
     p()->trigger_splitstream( execute_state );
+
+    if ( p()->spell.mid3_enhancement_2p->ok() && !is_variant( spell_variant::TWW3_SPELL ) )
+    {
+      // 2026-12-24 -- Bad luck protection does not appear to count the time since the last Lava Lash
+      auto rppm = p()->rng_obj.void_flames;
+      auto interval = std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
+      rppm->set_accumulated_blp( p()->void_flames_blp - interval );
+      p()->void_flames_blp += interval;
+
+      if ( rppm->trigger() )
+      {
+        p()->void_flames_blp = 0_ms;
+        p()->action.void_flames->execute_on_target( execute_state->target );
+      }
+    }
 
     if ( p()->talent.lively_totems.ok() && p()->rng_obj.lively_totems_ptr->trigger() )
     {
@@ -5539,6 +5393,11 @@ struct lava_lash_t : public shaman_attack_t
     }
 
     p()->trigger_lively_totems( execute_state );
+
+    if ( p()->is_ptr() && p()->buff.arc_discharge->consume( this, 1 ) )
+    {
+      p()->trigger_arc_discharge_strike( execute_state->target );
+    }
 
     if ( p()->sets->has_set_bonus( HERO_TOTEMIC, TWW3, B4 ) || p()->talent.primal_catalyst.ok() )
     {
@@ -5818,19 +5677,12 @@ struct stormstrike_base_t : public shaman_attack_t
     switch ( strike_type )
     {
       case strike_variant::STORMFLURRY:
+      case strike_variant::ARC_DISCHARGE:
         cooldown = player->get_cooldown( "__strike_secondary" );
         cooldown->duration = 0_ms;
 
         dual = true;
         background = true;
-        base_costs[ RESOURCE_MANA ] = 0.0;
-        break;
-      case strike_variant::ARC_DISCHARGE:
-        cooldown = player->get_cooldown( "__strike_arc_discharge" );
-        cooldown->duration = 0_ms;
-
-        background = true;
-        trigger_gcd = 0_ms;
         base_costs[ RESOURCE_MANA ] = 0.0;
         break;
       default:
@@ -5868,14 +5720,7 @@ struct stormstrike_base_t : public shaman_attack_t
     shaman_attack_t::snapshot_internal( s, flags, rt );
 
     auto state = debug_cast<stormstrike_state_t*>( s );
-    if ( strike_type == strike_variant::ARC_DISCHARGE )
-    {
-      state->stormblast = p()->talent.stormblast.ok() && p()->ad_strike_stormblast;
-    }
-    else
-    {
-      state->stormblast = p()->talent.stormblast.ok() && p()->buff.stormblast->check() != 0;
-    }
+    state->stormblast = p()->talent.stormblast.ok() && p()->buff.stormblast->check() != 0;
   }
 
   void init() override
@@ -5898,10 +5743,6 @@ struct stormstrike_base_t : public shaman_attack_t
     {
       p()->buff.stormsurge->consume( this, 1 );
       p()->buff.stormblast->consume( this, 1 );
-      if ( !p()->ad_122_strike_procs )
-      {
-        p()->ad_strike_stormblast = debug_cast<const stormstrike_state_t*>( execute_state )->stormblast;
-      }
     }
 
     if ( result_is_hit( execute_state->result ) )
@@ -5922,8 +5763,6 @@ struct stormstrike_base_t : public shaman_attack_t
       }
     }
 
-    // PTR logs: the Arc Discharge strike leaves Lightning Strikes alone (it still gets the damage bonus). Its
-    // Stormflurry (from build 71601) is rolled when it is cast, before it hits: trigger_arc_discharge_strike
     if ( strike_type != strike_variant::ARC_DISCHARGE )
     {
       p()->trigger_stormflurry( execute_state );
@@ -5949,19 +5788,17 @@ struct stormstrike_base_t : public shaman_attack_t
 struct stormstrike_t : public stormstrike_base_t
 {
   stormstrike_t( shaman_t* player, util::string_view options_str, strike_variant sf = strike_variant::NORMAL )
-    : stormstrike_base_t( player, sf == strike_variant::ARC_DISCHARGE ? "stormstrike_arc_discharge" : "stormstrike",
-                          player->spec.stormstrike, options_str, sf )
+    : stormstrike_base_t( player, "stormstrike", player->spec.stormstrike, options_str, sf )
   {
-    auto ad = strike_type == strike_variant::ARC_DISCHARGE;
     // Actual damaging attacks are done by stormstrike_attack_t
-    mh = new stormstrike_attack_t( ad ? "stormstrike_mh_ad" : "stormstrike_mh", player, data().effectN( 1 ).trigger(),
+    mh = new stormstrike_attack_t( "stormstrike_mh", player, data().effectN( 1 ).trigger(),
                                    &( player->main_hand_weapon ), strike_type );
     add_child( mh );
 
     if ( p()->off_hand_weapon.type != WEAPON_NONE )
     {
-      oh = new stormstrike_attack_t( ad ? "stormstrike_offhand_ad" : "stormstrike_offhand", player,
-                                     data().effectN( 2 ).trigger(), &( player->off_hand_weapon ), strike_type );
+      oh = new stormstrike_attack_t( "stormstrike_offhand", player, data().effectN( 2 ).trigger(),
+                                     &( player->off_hand_weapon ), strike_type );
       add_child( oh );
     }
   }
@@ -5970,9 +5807,7 @@ struct stormstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    // PTR logs (Dec 8 on): the Arc Discharge strike triggers Thorim's Invocation like a cast one
-    if ( ( strike_type == strike_variant::NORMAL || strike_type == strike_variant::ARC_DISCHARGE ) &&
-         p()->buff.doom_winds->up() )
+    if ( strike_type != strike_variant::STORMFLURRY && p()->buff.doom_winds->up() )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -5996,19 +5831,17 @@ struct stormstrike_t : public stormstrike_base_t
 struct windstrike_t : public stormstrike_base_t
 {
   windstrike_t( shaman_t* player, util::string_view options_str, strike_variant sf = strike_variant::NORMAL )
-    : stormstrike_base_t( player, sf == strike_variant::ARC_DISCHARGE ? "windstrike_arc_discharge" : "windstrike",
-                          player->find_spell( 115356 ), options_str, sf )
+    : stormstrike_base_t( player, "windstrike", player->find_spell( 115356 ), options_str, sf )
   {
-    auto ad = strike_type == strike_variant::ARC_DISCHARGE;
     // Actual damaging attacks are done by stormstrike_attack_t
-    mh = new windstrike_attack_t( ad ? "windstrike_mh_ad" : "windstrike_mh", player, data().effectN( 1 ).trigger(),
+    mh = new windstrike_attack_t( "windstrike_mh", player, data().effectN( 1 ).trigger(),
                                   &( player->main_hand_weapon ), strike_type );
     add_child( mh );
 
     if ( p()->off_hand_weapon.type != WEAPON_NONE )
     {
-      oh = new windstrike_attack_t( ad ? "windstrike_offhand_ad" : "windstrike_offhand", player,
-                                    data().effectN( 2 ).trigger(), &( player->off_hand_weapon ), strike_type );
+      oh = new windstrike_attack_t( "windstrike_offhand", player, data().effectN( 2 ).trigger(),
+                                    &( player->off_hand_weapon ), strike_type );
       add_child( oh );
     }
   }
@@ -6017,7 +5850,7 @@ struct windstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    if ( strike_type == strike_variant::NORMAL || strike_type == strike_variant::ARC_DISCHARGE )
+    if ( strike_type != strike_variant::STORMFLURRY )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -6955,13 +6788,8 @@ struct chain_lightning_t : public chained_base_t
       m *= p()->talent.stormflurry->effectN( 2 ).percent() / as<double>( stormflurry_chain );
     }
 
-    if ( sv == strike_variant::ARC_DISCHARGE )
-    {
-      m *= p()->ad_122_strike_mul;
-    }
-
-    // Only the strikes you press are reduced, Stormflurry's repeats and the free Arc Discharge strike are not
-    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) && sv == strike_variant::NORMAL )
+    // [BUG] 2026-12-28: In-game, Stormflurry strikes trigger it at full effectiveness
+    if ( is_variant( spell_variant::RIDE_THE_LIGHTNING ) && ( sv == strike_variant::NORMAL || !p()->bugs ) )
     {
       m *= p()->talent.ride_the_lightning->effectN( 2 ).percent();
     }
@@ -7155,24 +6983,9 @@ struct void_meteor_t : public shaman_spell_t
 
 struct lava_burst_state_t : public shaman_action_state_t
 {
-  // Bonuses the cast uses up, the damage is worked out on impact
-  double cast_bonus;
-
   lava_burst_state_t( action_t* action_, player_t* target_ ) :
-    shaman_action_state_t( action_, target_ ), cast_bonus( 1.0 )
+    shaman_action_state_t( action_, target_ )
   { }
-
-  void initialize() override
-  {
-    shaman_action_state_t::initialize();
-    cast_bonus = 1.0;
-  }
-
-  void copy_state( const action_state_t* s ) override
-  {
-    shaman_action_state_t::copy_state( s );
-    cast_bonus = debug_cast<const lava_burst_state_t*>( s )->cast_bonus;
-  }
 };
 
 // As of 8.1 Lava Burst checks its state on impact. Lava Burst -> Flame Shock now forces the critical strike
@@ -7545,6 +7358,10 @@ struct lava_burst_t : public shaman_spell_t
     shaman_spell_t::init();
 
     std::swap( snapshot_flags, impact_flags );
+
+    // Power of the Maelstrom and Ancestral Swiftness are consumed by the cast
+    snapshot_flags |= STATE_MUL_PERSISTENT;
+    impact_flags &= ~STATE_MUL_PERSISTENT;
   }
 
   size_t available_targets( std::vector<player_t*>& tl ) const override
@@ -7572,35 +7389,27 @@ struct lava_burst_t : public shaman_spell_t
     return RESULT_NONE;
   }
 
-  void schedule_travel( action_state_t* s ) override
-  {
-    if ( is_variant( spell_variant::NORMAL ) )
-    {
-      double bonus = 1.0;
-      if ( affected_by_potm && p()->buff.power_of_the_maelstrom->check() )
-      {
-        bonus *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
-      }
-      if ( affected_by_ans_cast_time && p()->buff.ancestral_swiftness->check() )
-      {
-        bonus *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
-      }
-      cast_state( s )->cast_bonus = bonus;
-    }
-
-    shaman_spell_t::schedule_travel( s );
-  }
-
   void impact( action_state_t* s ) override
   {
     // Re-call functions here, before the impact call to do the damage calculations as we impact.
     snapshot_impact_state( s, amount_type( s ) );
-    s->da_multiplier *= cast_state( s )->cast_bonus;
 
     s->result        = shaman_spell_t::calculate_result( s );
     s->result_amount = shaman_spell_t::calculate_direct_amount( s );
 
     shaman_spell_t::impact( s );
+  }
+
+  double composite_persistent_multiplier( const action_state_t* state ) const override
+  {
+    double m = shaman_spell_t::composite_persistent_multiplier( state );
+
+    if ( is_variant( spell_variant::NORMAL ) && affected_by_potm && p()->buff.power_of_the_maelstrom->up() )
+    {
+      m *= 1.0 + p()->buff.power_of_the_maelstrom->data().effectN( 1 ).percent();
+    }
+
+    return m;
   }
 
   double action_multiplier() const override
@@ -8779,7 +8588,6 @@ public:
       elemental_resource( player->find_spell( 263819 ) )
   {
     parse_options( options_str );
-    affected_by_master_of_the_elements = true;
 
     cooldown->duration = player->find_class_spell( "Flame Shock" )->cooldown();
     trigger_gcd = player->find_class_spell( "Flame Shock" )->gcd();
@@ -8827,20 +8635,18 @@ public:
     return m;
   }
 
-  double composite_persistent_multiplier( const action_state_t* s ) const override
+  // Master of the Elements is snapshotted on application
+  double composite_persistent_multiplier( const action_state_t* state ) const override
   {
-    double m = shaman_spell_t::composite_persistent_multiplier( s );
+    double m = shaman_spell_t::composite_persistent_multiplier( state );
 
-    if ( p()->talent.master_of_the_elements.ok() )
+    if ( is_variant( spell_variant::NORMAL ) )
     {
-      if ( is_variant( spell_variant::VOLTAIC_BLAZE ) )
-      {
-        m *= 1.0 + p()->voltaic_blaze_moe;
-      }
-      else if ( is_variant( spell_variant::NORMAL ) )
-      {
-        m *= 1.0 + p()->buff.master_of_the_elements->value();
-      }
+      m *= 1.0 + p()->buff.master_of_the_elements->value();
+    }
+    else if ( is_variant( spell_variant::VOLTAIC_BLAZE ) )
+    {
+      m *= 1.0 + p()->voltaic_blaze_mote;
     }
 
     return m;
@@ -8926,6 +8732,8 @@ public:
     shaman_spell_t::execute();
     if ( is_variant( spell_variant::NORMAL ) )
     {
+      p()->buff.master_of_the_elements->decrement();
+
       if ( p()->talent.routine_communication.ok() && p()->rng_obj.routine_communication->trigger() )
       {
          p()->summon_ancestor();
@@ -9015,7 +8823,6 @@ struct ascendance_t : public shaman_spell_t
 
     // Periodic effect for Enhancement handled by the buff
     dot_duration = base_tick_time = timespan_t::zero();
-    ancestor_trigger = ancestor_cast::CHAIN_LIGHTNING;
 
     // Cache pointer for MW tracking uses
     p()->action.ascendance = this;
@@ -9063,7 +8870,7 @@ struct ascendance_t : public shaman_spell_t
 
       if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) )
       {
-        duration = p()->dre_duration();
+        duration = p()->talent.deeply_rooted_elements->effectN( 1 ).time_value();
       }
       else
       {
@@ -9105,13 +8912,12 @@ struct ascendance_t : public shaman_spell_t
         }
       }
 
+      // Ancestors summoned by the cast react to it too
       if ( !background )
       {
-        for ( auto ancestor : p()->pet.ancestor )
-        {
-          debug_cast<pet::ancestor_t*>( ancestor )->trigger_cast( ancestor_cast::CHAIN_LIGHTNING, player->target );
-        }
+        p()->trigger_ancestor( ancestor_cast::CHAIN_LIGHTNING, execute_state );
       }
+
       for ( size_t i = 0; i < std::min( tl.size(), as<size_t>( data().effectN( 7 ).base_value() ) ); ++i )
       {
         p()->trigger_secondary_flame_shock( tl[ i ], spell_variant::ASCENDANCE );
@@ -9290,28 +9096,25 @@ struct doom_winds_t : public shaman_attack_t
     // During ascendance, Doom Winds pandemic-extends any existing buff, or triggers normally
     else if ( is_variant( spell_variant::ASCENDANCE ) )
     {
-      // a Maelstrom Weapon proc carries its own duration on 12.2
-      if ( p()->asc_dw_mw_trigger && p()->asc_dw_proc_duration() > 0_ms )
+      p()->asc_dw_counter = 0U;
+
+      // Procs from Maelstrom Weapon have their own duration on PTR
+      if ( p()->is_ptr() && !p()->buff.ascendance->check() )
       {
-        p()->buff.doom_winds->trigger( p()->asc_dw_proc_duration() );
+        p()->buff.doom_winds->trigger( p()->spell.ascendance_mw_passive->effectN( 2 ).time_value() );
       }
       else
       {
         p()->buff.doom_winds->trigger();
-        if ( p()->options.asc_dw_rise_asc_reset > 0 )
-        {
-          p()->asc_dw_casts = 0U;
-          p()->asc_dw_mw_spent = 0U;
-        }
       }
     }
     // During DRE-based Ascendance, Doom Winds does not get extension, only triggers for the special
     // duration.
     else if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) && ! p()->buff.doom_winds->up() )
     {
-      p()->buff.doom_winds->trigger( p()->options.dre_dw_match > 0
-        ? p()->dre_duration()
-        : p()->dre_duration() + p()->talent.thorims_invocation->effectN( 6 ).time_value() );
+      p()->buff.doom_winds->trigger(
+        p()->talent.deeply_rooted_elements->effectN( 1 ).time_value() +
+        p()->talent.thorims_invocation->effectN( 6 ).time_value() );
     }
 
     if ( p()->talent.feral_spirit.ok() )
@@ -10340,6 +10143,7 @@ struct tempest_t : public shaman_spell_t
     parse_options( options_str );
 
     aoe = -1;
+    allow_class_ability_procs = true;
     reduced_aoe_targets = data().effectN( 3 ).base_value();
     base_aoe_multiplier = data().effectN( 2 ).percent();
 
@@ -10467,12 +10271,6 @@ struct tempest_t : public shaman_spell_t
       else
       {
         p()->buff.arc_discharge->trigger();
-        // 12.2: Arc Discharge (1324680) effect #2 takes 20 s off Lava Lash's cooldown
-        if ( p()->ad_122 )
-        {
-          p()->cooldown.lava_lash->adjust(
-            timespan_t::from_millis( p()->buff.arc_discharge->data().effectN( 2 ).base_value() ), false );
-        }
       }
     }
 
@@ -10560,14 +10358,12 @@ struct voltaic_blaze_t : public shaman_spell_t
     {
       background = dual = true;
       stats = player->get_stats( "voltaic_blaze" );
+      affected_by_master_of_the_elements = true;
       aoe = 1 + as<int>( player->talent.voltaic_blaze->effectN( 4 ).base_value() );
     }
 
     double composite_target_crit_chance( player_t* /* t */ ) const override
     { return 1.0; }
-
-    double action_multiplier() const override
-    { return shaman_spell_t::action_multiplier() * ( 1.0 + p()->voltaic_blaze_moe ); }
 
     void impact( action_state_t* state ) override
     {
@@ -10585,15 +10381,12 @@ struct voltaic_blaze_t : public shaman_spell_t
     parse_options( options_str );
 
     impact_action = new voltaic_blaze_damage_t( player );
+    affected_by_master_of_the_elements = true;
   }
 
   void execute() override
   {
-    if ( p()->talent.master_of_the_elements.ok() )
-    {
-      p()->voltaic_blaze_moe = p()->buff.master_of_the_elements->value();
-      p()->buff.master_of_the_elements->decrement();
-    }
+    p()->voltaic_blaze_mote = p()->buff.master_of_the_elements->value();
 
     shaman_spell_t::execute();
 
@@ -11091,8 +10884,13 @@ void shaman_t::create_actions()
     action.void_meteor = new void_meteor_t( this );
   }
 
+  if ( spell.mid3_enhancement_2p->ok() )
+  {
+    action.void_flames = new void_flames_t( this );
+  }
+
   windfury_mh = new windfury_attack_t( "windfury_attack", this, find_spell( 25504 ), &( main_hand_weapon ) );
-  flametongue = new flametongue_weapon_spell_t( spell.mid3_enh_2pc->ok() ? "shadowflame_attack" : "flametongue_attack", this,
+  flametongue = new flametongue_weapon_spell_t( "flametongue_attack", this,
       specialization() == SHAMAN_ENHANCEMENT
       ? &( off_hand_weapon )
       : &( main_hand_weapon ) );
@@ -11207,31 +11005,22 @@ void shaman_t::create_actions()
     action.earthen_rage = new earthen_rage_damage_t( this );
   }
 
-  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT )
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && is_ptr() )
   {
-    dummy.arc_discharge = new dummy_action_t( this, talent.arc_discharge, "arc_discharge" );
-    if ( ad_122 )
-    {
-      action.stormstrike_ad = new stormstrike_t( this, "", strike_variant::ARC_DISCHARGE );
-      action.windstrike_ad = new windstrike_t( this, "", strike_variant::ARC_DISCHARGE );
-      dummy.arc_discharge->add_child( action.stormstrike_ad );
-      dummy.arc_discharge->add_child( action.windstrike_ad );
-    }
-    else
-    {
-      action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
-        variant_flag( spell_variant::ARC_DISCHARGE ) );
-      if ( talent.ride_the_lightning.ok() )
-      {
-        action.chain_lightning_rtl_ad = new chain_lightning_t( this, find_spell( 211094 ),
-          variant_flag( spell_variant::ARC_DISCHARGE, spell_variant::RIDE_THE_LIGHTNING ) );
-      }
-    }
+    action.arc_discharge_ss = new stormstrike_t( this, "", strike_variant::ARC_DISCHARGE );
+    action.arc_discharge_ws = new windstrike_t( this, "", strike_variant::ARC_DISCHARGE );
   }
 
-  if ( spell.mid3_enh_2pc->ok() )
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && !is_ptr() )
   {
-    action.void_flames = new void_flames_t( this );
+    dummy.arc_discharge = new dummy_action_t( this, talent.arc_discharge, "arc_discharge" );
+    action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
+      variant_flag( spell_variant::ARC_DISCHARGE ) );
+    if ( talent.ride_the_lightning.ok() )
+    {
+      action.chain_lightning_rtl_ad = new chain_lightning_t( this, find_spell( 211094 ),
+        variant_flag( spell_variant::ARC_DISCHARGE, spell_variant::RIDE_THE_LIGHTNING ) );
+    }
   }
 
   if ( talent.imbuement_mastery.ok() )
@@ -11326,23 +11115,6 @@ void shaman_t::create_options()
   add_option( opt_obsoleted( "shaman.dre_flat_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_forced_failures" ) );
 
-  add_option( opt_int( "shaman.asc_dw_rise", options.asc_dw_rise, -1, 1 ) );
-  add_option( opt_float( "shaman.asc_dw_rise_base", options.asc_dw_rise_base, 0.0, 1.0 ) );
-  add_option( opt_float( "shaman.asc_dw_rise_cast_step", options.asc_dw_rise_cast_step, 0.0, 1.0 ) );
-  add_option( opt_float( "shaman.asc_dw_rise_mw_step", options.asc_dw_rise_mw_step, 0.0, 1.0 ) );
-  add_option( opt_int( "shaman.asc_dw_rise_asc_reset", options.asc_dw_rise_asc_reset, 0, 1 ) );
-  add_option( opt_float( "shaman.asc_dw_rise_step", options.asc_dw_rise_step, 0.0, 1.0 ) );
-  add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
-  add_option( opt_int( "shaman.dre_rise", options.dre_rise, 0, 1 ) );
-  add_option( opt_float( "shaman.dre_rise_base", options.dre_rise_base, 0.0, 1.0 ) );
-  add_option( opt_float( "shaman.dre_rise_step", options.dre_rise_step, 0.0, 1.0 ) );
-  add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
-  add_option( opt_int( "shaman.dre_dw_match", options.dre_dw_match, 0, 1 ) );
-  add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
-  add_option( opt_int( "shaman.ad_122_strike_stacks", options.ad_122_strike_stacks, -1, 1 ) );
-  add_option( opt_int( "shaman.ad_122_strike_procs", options.ad_122_strike_procs, -1, 1 ) );
-  add_option( opt_int( "shaman.windlash_122", options.windlash_122, -1, 1 ) );
-
   add_option( opt_uint( "shaman.ancient_fellowship_positive", options.ancient_fellowship_positive, 0U, 100U ) );
   add_option( opt_uint( "shaman.ancient_fellowship_total", options.ancient_fellowship_total, 0U, 100U ) );
 
@@ -11355,12 +11127,6 @@ void shaman_t::create_options()
   add_option( opt_float( "shaman.earthquake_spell_power_coefficient", options.earthquake_spell_power_coefficient, 0.0, 100.0 ) );
 
   add_option( opt_float( "shaman.imbuement_mastery_base_chance", options.imbuement_mastery_base_chance, 0.0, 1.0 ) );
-  add_option( opt_bool( "shaman.void_flames_rppm", options.void_flames_rppm ) );
-  add_option( opt_float( "shaman.void_flames_cap", options.void_flames_cap, 0.0, 1.0 ) );
-  add_option( opt_bool( "shaman.mid3_reset_ll", options.mid3_reset_ll ) );
-  add_option( opt_bool( "shaman.mid3_reset_ss", options.mid3_reset_ss ) );
-  add_option( opt_bool( "shaman.shadowflame_hot_hand_bug", options.shadowflame_hot_hand_bug ) );
-  add_option( opt_float( "shaman.shadowflame_attack_mul", options.shadowflame_attack_mul, 0.0, 10.0 ) );
 
   add_option( opt_obsoleted( "shaman.dre_enhancement_base_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_enhancement_forced_failures" ) );
@@ -11412,23 +11178,6 @@ void shaman_t::copy_from( player_t* source )
   options.rotation = p->options.rotation;
   options.earthquake_spell_power_coefficient = p->options.earthquake_spell_power_coefficient;
 
-  options.asc_dw_rise = p->options.asc_dw_rise;
-  options.asc_dw_rise_base = p->options.asc_dw_rise_base;
-  options.asc_dw_rise_cast_step = p->options.asc_dw_rise_cast_step;
-  options.asc_dw_rise_mw_step = p->options.asc_dw_rise_mw_step;
-  options.asc_dw_rise_asc_reset = p->options.asc_dw_rise_asc_reset;
-  options.asc_dw_rise_step = p->options.asc_dw_rise_step;
-  options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
-  options.dre_rise = p->options.dre_rise;
-  options.dre_rise_base = p->options.dre_rise_base;
-  options.dre_rise_step = p->options.dre_rise_step;
-  options.dre_duration = p->options.dre_duration;
-  options.dre_dw_match = p->options.dre_dw_match;
-  options.ad_122 = p->options.ad_122;
-  options.ad_122_strike_stacks = p->options.ad_122_strike_stacks;
-  options.ad_122_strike_procs = p->options.ad_122_strike_procs;
-  options.windlash_122 = p->options.windlash_122;
-
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
   options.ancient_fellowship_total = p->options.ancient_fellowship_total;
   options.routine_communication_positive = p->options.routine_communication_positive;
@@ -11436,12 +11185,6 @@ void shaman_t::copy_from( player_t* source )
 
   options.thunderstrike_ward_proc_chance = p->options.thunderstrike_ward_proc_chance;
   options.imbuement_mastery_base_chance = p->options.imbuement_mastery_base_chance;
-  options.void_flames_rppm = p->options.void_flames_rppm;
-  options.void_flames_cap = p->options.void_flames_cap;
-  options.mid3_reset_ll = p->options.mid3_reset_ll;
-  options.mid3_reset_ss = p->options.mid3_reset_ss;
-  options.shadowflame_hot_hand_bug = p->options.shadowflame_hot_hand_bug;
-  options.shadowflame_attack_mul = p->options.shadowflame_attack_mul;
   options.lively_totems_base_chance = p->options.lively_totems_base_chance;
 
   options.surging_totem_miss_chance = p->options.surging_totem_miss_chance;
@@ -11990,33 +11733,14 @@ void shaman_t::init_spells()
   spell.tww3_stormbringer_2pc = conditional_spell_lookup( sets->has_set_bonus( HERO_STORMBRINGER, TWW3, B2 ), 1236408 );
   spell.tww3_stormbringer_4pc = conditional_spell_lookup( sets->has_set_bonus( HERO_STORMBRINGER, TWW3, B4 ), 1236409 );
   spell.mid2_elemental_2p = sets->set( SHAMAN_ELEMENTAL, MID2, B2 );
-  spell.mid3_enh_2pc      = sets->set( SHAMAN_ENHANCEMENT, MID3, B2 );
-  spell.mid3_enh_4pc      = sets->set( SHAMAN_ENHANCEMENT, MID3, B4 );
   spell.mid2_elemental_4p            = sets->set( SHAMAN_ELEMENTAL, MID2, B4 );
   spell.mid3_elemental_2p = sets->set( SHAMAN_ELEMENTAL, MID3, B2 );
   spell.mid3_elemental_4p = sets->set( SHAMAN_ELEMENTAL, MID3, B4 );
+  spell.mid3_enhancement_2p = sets->set( SHAMAN_ENHANCEMENT, MID3, B2 );
+  spell.mid3_enhancement_4p = sets->set( SHAMAN_ENHANCEMENT, MID3, B4 );
 
   // Misc spell-related init
   max_active_flame_shock   = as<unsigned>( find_spell( 470411 )->max_targets() );
-
-  // 12.2 Arc Discharge buff (1324680) only exists in 12.2 data
-  {
-    auto ad_buff = find_spell( 1324680 );
-    if ( options.ad_122 > 0 && !ad_buff->ok() )
-    {
-      sim->error( "{} shaman.ad_122=1 needs 12.2 game data (ptr=1 before the profile), ignored", name() );
-    }
-    ad_122 = specialization() == SHAMAN_ENHANCEMENT && talent.arc_discharge.ok() && ad_buff->ok() &&
-             options.ad_122 != 0;
-
-    // Build 71601 flags the buff's effects as not stacking; its other Arc Discharge fix (Stormblast and Stormflurry)
-    // came in the same build and shows nowhere in the data
-    auto ad_fixed = ad_buff->ok() && ad_buff->effectN( 3 ).flags( spelleffect_attribute::EX_SUPPRESS_STACKING );
-    ad_122_stacks_add = options.ad_122_strike_stacks > 0 || ( options.ad_122_strike_stacks < 0 && !ad_fixed );
-    ad_122_strike_procs = options.ad_122_strike_procs > 0 || ( options.ad_122_strike_procs < 0 && ad_fixed );
-
-    windlash_122 = options.windlash_122 > 0 || ( options.windlash_122 < 0 && ad_buff->ok() );
-  }
 
   parse_player_effects_t::init_spells();
 
@@ -12234,12 +11958,6 @@ void shaman_t::trigger_hot_hand( const action_state_t* state )
     return;
   }
 
-  // 12.2 PTR before the Dec 10 notes: melee attacks never procced Hot Hand with Shadowflame Weapon
-  if ( options.shadowflame_hot_hand_bug && spell.mid3_enh_2pc->ok() )
-  {
-    return;
-  }
-
   if ( buff.hot_hand->trigger() && attack->proc_hh )
   {
     attack->proc_hh->occur();
@@ -12257,33 +11975,13 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   unsigned draws = spell->mw_consumed_stacks;
 
   bool success = false;
-  if ( options.dre_rise > 0 )
+  for ( auto draw = 0U; draw < draws; ++draw )
   {
-    // The proc's Ascendance window: the cast neither counts nor rolls
-    if ( dre_last_proc == timespan_t::min() || sim->current_time() - dre_last_proc >= dre_duration() )
+    dre_attempts++;
+    if ( rng_obj.deeply_rooted_elements.trigger() )
     {
-      ++dre_casts;
-      auto chance = std::min( 1.0, options.dre_rise_base + options.dre_rise_step * dre_casts );
-      for ( auto draw = 0U; draw < draws && !success; ++draw )
-      {
-        dre_attempts++;
-        success = rng().roll( chance );
-      }
-
-      sim->print_debug( "{} dre rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}",
-        name(), state->action->name(), draws, dre_casts, chance, success );
-    }
-  }
-  else
-  {
-    for ( auto draw = 0U; draw < draws; ++draw )
-    {
-      dre_attempts++;
-      if ( rng_obj.deeply_rooted_elements.trigger() )
-      {
-        assert( !success );
-        success = true;
-      }
+      assert( !success );
+      success = true;
     }
   }
 
@@ -12291,8 +11989,6 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   {
     dre_samples.add( as<double>( dre_attempts ) );
     dre_attempts = 0U;
-    dre_casts = 0U;
-    dre_last_proc = sim->current_time();
 
     action.dre_ascendance->execute_on_target( state->target );
     spell->proc_deeply_rooted_elements->occur();
@@ -12405,59 +12101,29 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
   if ( talent.ascendance.ok() && !buff.ascendance->check() && stacks > 0 )
   {
     auto success = false;
-    // 12.2 data carries the proc's own duration (effect #2) and has no deck
-    auto data_122 = spell.ascendance_mw_passive && spell.ascendance_mw_passive->effect_count() >= 2;
-    if ( options.asc_dw_rise > 0 || ( options.asc_dw_rise < 0 && data_122 ) )
+    // 2026-12-23 -- Currently on PTR it appears to be one roll per spender, 2% for each stack consumed by it and 1% for
+    // each stack consumed since the last Doom Winds. Stacks consumed during Doom Winds do not count.
+    if ( is_ptr() && !buff.doom_winds->check() )
     {
-      // The window after a proc: the cast neither counts nor rolls
-      auto window = asc_dw_proc_duration() > 0_ms ? asc_dw_proc_duration() : buff.doom_winds->data().duration();
-      if ( asc_dw_last_proc == timespan_t::min() || sim->current_time() - asc_dw_last_proc >= window )
-      {
-        ++asc_dw_casts;
-        auto chance = options.asc_dw_rise_base;
-        if ( options.asc_dw_rise_cast_step > 0.0 )
-        {
-          chance = std::min( 1.0, chance + options.asc_dw_rise_cast_step * stacks +
-            options.asc_dw_rise_mw_step * asc_dw_mw_spent );
-          success = rng().roll( chance );
-        }
-        else
-        {
-          chance = std::min( 1.0, chance + options.asc_dw_rise_step * asc_dw_casts );
-          for ( auto draw = 0U; draw < as<unsigned>( stacks ) && !success; ++draw )
-          {
-            success = rng().roll( chance );
-          }
-        }
+      success = rng().roll( 0.02 * stacks + 0.01 * asc_dw_counter );
+      asc_dw_counter += as<unsigned>( stacks );
+    }
 
-        sim->print_debug( "{} doom_winds rise roll on {}, mw_stacks={}, casts_since_proc={}, chance={}, success={}, mw_since_proc={}",
-          name(), state->action->name(), stacks, asc_dw_casts, chance, success, asc_dw_mw_spent );
-        asc_dw_mw_spent += as<unsigned>( stacks );
+    for ( auto draw = 0U; !is_ptr() && draw < as<unsigned>( stacks ); ++draw )
+    {
+      if ( rng_obj.asc_dw.trigger() )
+      {
+        assert( !success );
+        success = true;
       }
     }
-    else
-    {
-      for ( auto draw = 0U; draw < as<unsigned>( stacks ); ++draw )
-      {
-        if ( rng_obj.asc_dw.trigger() )
-        {
-          assert( !success );
-          success = true;
-        }
-      }
 
-      sim->print_debug("{} attempts to proc doom_winds on {}, mw_stacks={}, success={}",
-        name(), state->action->name(), stacks, success );
-    }
+    sim->print_debug("{} attempts to proc doom_winds on {}, mw_stacks={}, success={}",
+      name(), state->action->name(), stacks, success );
 
     if ( success )
     {
-      asc_dw_casts = 0U;
-      asc_dw_mw_spent = 0U;
-      asc_dw_last_proc = sim->current_time();
-      asc_dw_mw_trigger = true;
       action.doom_winds_asc->execute_on_target( state->target );
-      asc_dw_mw_trigger = false;
     }
   }
 
@@ -12693,13 +12359,6 @@ void shaman_t::trigger_elemental_assault( const action_state_t* state )
 
 void shaman_t::trigger_stormflurry( const action_state_t* state )
 {
-  auto s = debug_cast<const stormstrike_state_t*>( state );
-
-  trigger_stormflurry( state->action, state->target, s->stormblast, s->stormflurry_chain );
-}
-
-void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool stormblast, unsigned n_chain )
-{
   if ( !talent.stormflurry.ok() )
   {
     return;
@@ -12707,25 +12366,30 @@ void shaman_t::trigger_stormflurry( action_t* strike, player_t* target, bool sto
 
   if ( !rng().roll( talent.stormflurry->effectN( 1 ).percent() ) )
   {
+    stormflurry_chain = 0;
     return;
   }
 
-  auto a = strike->id == 115356 ? action.stormflurry_ws : action.stormflurry_ss;
-  // The chain belongs to its own cast: a strike cast (or thrown for free) meanwhile starts at the first repeat
-  n_chain++;
+  stormflurry_chain++;
+
+  auto a = state->action->id == 115356 ? action.stormflurry_ws : action.stormflurry_ss;
+  auto s = debug_cast<const stormstrike_state_t*>( state );
 
   timespan_t delay = rng().gauss<200,25>();
   if ( sim->debug )
   {
     sim->out_debug.print(
       "{} scheduling stormflurry source={}, action={}, target={}, delay={}, chained={} stormblast={}",
-      name(), strike->name(), a->name(), target->name(), delay, n_chain, stormblast );
+      name(), state->action->name(), a->name(), state->target->name(), delay,
+      stormflurry_chain, s->stormblast );
   }
 
   // Note, on live, the stormblast does not propagate to the stormflurried strikes, but rather
   // determines the state upon executing the strike
   make_event<stormstrike_t::stormflurry_event_t>( *sim, static_cast<stormstrike_base_t*>( a ),
-                                                 target, delay, stormblast, n_chain );
+                                                 state->target, delay,
+                                                 s->stormblast,
+                                                 stormflurry_chain );
 }
 
 void shaman_t::trigger_imbuement_mastery( const action_state_t* state )
@@ -12935,32 +12599,6 @@ void shaman_t::trigger_earthsurge( const action_state_t* state, double mul )
   totem->trigger_earthsurge( state->target, mul );
 }
 
-timespan_t shaman_t::asc_dw_proc_duration() const
-{
-  if ( options.asc_dw_proc_duration > 0 )
-  {
-    return timespan_t::from_seconds( options.asc_dw_proc_duration );
-  }
-
-  // 12.2 data adds the proc's duration as effect #2; live data has none
-  if ( spell.ascendance_mw_passive && spell.ascendance_mw_passive->effect_count() >= 2 )
-  {
-    return spell.ascendance_mw_passive->effectN( 2 ).time_value();
-  }
-
-  return 0_ms;
-}
-
-timespan_t shaman_t::dre_duration() const
-{
-  if ( options.dre_duration > 0 )
-  {
-    return timespan_t::from_seconds( options.dre_duration );
-  }
-
-  return talent.deeply_rooted_elements->effectN( 1 ).time_value();
-}
-
 void shaman_t::trigger_whirling_air( const action_state_t* state )
 {
   if ( !talent.whirling_elements.ok() )
@@ -13118,90 +12756,25 @@ void shaman_t::trigger_ancestor( ancestor_cast cast, const action_state_t* state
   }
 }
 
-void shaman_t::trigger_arc_discharge_strike( player_t* target, int stacks )
+void shaman_t::trigger_arc_discharge_strike( player_t* target )
 {
-  // PTR logs: the strike lands 368-404 ms (5th-95th percentile, median 384) after the Lava Lash, as a
-  // Windstrike during Ascendance. Until build 71601 effect #3 (effectiveness) counted every stack the Lava Lash had:
-  // from 2 stacks the strike, its Stormblast, Ride the Lightning and Crash Lightning proc all hit for 200%. Thorim's
-  // Invocation casts and Windfury don't scale.
-  auto hit_delay = rng().range( 365_ms, 405_ms );
+  // 2026-12-23 -- Currently the Stormstrike is cast 25 to 65 ms after Lava Lash, where it uses Stormblast and can
+  // Stormflurry, and hits 340 ms later
+  make_event( *sim, rng().range( 25_ms, 65_ms ), [ this, target ]() {
+    auto strike = buff.ascendance->check() ? action.arc_discharge_ws : action.arc_discharge_ss;
+    auto state = strike->get_state();
+    state->target = target;
+    strike->snapshot_state( state, strike->amount_type( state ) );
 
-  // From build 71601 the strike is cast 25-65 ms after the Lava Lash: it spends a Stormblast stack and rolls Stormflurry
-  // there, so the first repeat lands before the strike itself and takes its Converging Storms
-  if ( ad_122_strike_procs )
-  {
-    make_event( *sim, rng().range( 25_ms, 65_ms ), [ this, target ]() {
-      if ( target->is_sleeping() )
-      {
-        return;
-      }
-
-      auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
-      ad_strike_stormblast = talent.stormblast.ok() && buff.stormblast->check() != 0;
-      buff.stormblast->consume( a, 1 );
-      sim->print_debug( "{} arc_discharge strike cast stormblast={}", name(), ad_strike_stormblast );
-      trigger_stormflurry( a, target, ad_strike_stormblast );
-    } );
-  }
-
-  make_event( *sim, hit_delay, [ this, target, stacks ]() {
-    if ( target->is_sleeping() )
-    {
-      return;
-    }
-
-    ad_122_strike_mul = buff.arc_discharge->data().effectN( 3 ).percent() *
-      ( ad_122_stacks_add ? stacks : 1 );
-    sim->print_debug( "{} arc_discharge strike stacks={} mul={}", name(), stacks, ad_122_strike_mul );
-
-    auto a = buff.ascendance->check() ? action.windstrike_ad : action.stormstrike_ad;
-    a->execute_on_target( target );
-  } );
-}
-
-void shaman_t::trigger_void_flames( player_t* target )
-{
-  // Data: 5 RPPM with haste, rolled by Lava Lash. PTR logs (2,568 Lava Lashes): the chance grows with the time since
-  // the last Lava Lash up to 3.5 s. Bad luck protection counts the time before this Lava Lash's own gap, which
-  // real_ppm_t would include. Void Flames lands 26-48 ms after the Lava Lash
-  timespan_t since = std::min( sim->current_time() - void_flames_last_roll, options.void_flames_rppm ? 3.5_s : 10_s );
-  void_flames_last_roll = sim->current_time();
-  double per_second = spell.mid3_enh_2pc->real_ppm() * cache.rppm_haste_coeff() / 60.0;
-  double chance = per_second * since.total_seconds();
-  if ( options.void_flames_rppm )
-  {
-    chance *= std::max( 1.0, 1.0 + ( void_flames_dry_time.total_seconds() * per_second - 1.5 ) * 3.0 );
-  }
-  else
-  {
-    chance = std::min( chance, options.void_flames_cap );
-  }
-  bool proc = rng().roll( chance );
-  sim->print_debug( "{} void_flames roll since={} haste_coeff={} chance={} proc={} dry={}", name(), since.total_seconds(),
-                    cache.rppm_haste_coeff(), chance, proc, void_flames_dry_time.total_seconds() );
-  void_flames_dry_time = proc ? timespan_t::zero() : void_flames_dry_time + since;
-  if ( !proc )
-  {
-    return;
-  }
-
-  make_event( *sim, rng().range( 26_ms, 48_ms ), [ this, target ]() {
-    if ( !target->is_sleeping() )
-    {
-      action.void_flames->execute_on_target( target );
-    }
+    buff.stormblast->consume( strike, 1 );
+    trigger_stormflurry( state );
+    strike->start_action_execute_event( 340_ms, state );
   } );
 }
 
 void shaman_t::trigger_arc_discharge( const action_state_t* state )
 {
-  if ( specialization() != SHAMAN_ENHANCEMENT )
-  {
-    return;
-  }
-
-  // 12.2: Chain Lightning no longer uses Arc Discharge
-  if ( ad_122 )
+  if ( specialization() != SHAMAN_ENHANCEMENT || is_ptr() )
   {
     return;
   }
@@ -13423,13 +12996,18 @@ void shaman_t::create_buffs()
     ->set_pct_buff_type( STAT_PCT_BUFF_HASTE )
     ->set_refresh_behavior( buff_refresh_behavior::DISABLED );
 
-  // 12.2: the Lava Lash buff (1324680); its effect #1 (+75% Lava Lash per stack, as PTR logs show) is
-  // applied by the effect parser
-  buff.elemental_infusion = make_buff( this, "elemental_infusion", find_spell( 1325669 ) )
-    ->set_trigger_spell( spell.mid3_enh_4pc );
-
-  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( ad_122 ? 1324680 : 470532 ) )
+  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( is_ptr() ? 1324680 : 470532 ) )
     ->set_trigger_spell( talent.arc_discharge ); //TODO Hawk: Disable this for Ele?
+  if ( is_ptr() )
+  {
+    // Lava Lash is reset by Tempest, and again when it leaves a stack
+    buff.arc_discharge->set_stack_change_callback( [ this ]( buff_t*, int, int new_ ) {
+      if ( new_ > 0 )
+      {
+        cooldown.lava_lash->reset( false );
+      }
+    } );
+  }
 
   buff.storm_swell = make_buff( this, "storm_swell", find_spell( 455089 ) )
     ->set_default_value_from_effect_type(A_MOD_MASTERY_PCT)
@@ -13472,6 +13050,8 @@ void shaman_t::create_buffs()
     ->set_default_value_from_effect( 1 )
     ->set_stack_behavior( buff_stack_behavior::ASYNCHRONOUS )
     ->set_trigger_spell( spell.mid3_elemental_4p );
+  buff.elemental_infusion = make_buff( this, "elemental_infusion", find_spell( 1325669 ) )
+    ->set_trigger_spell( spell.mid3_enhancement_4p );
 
   buff.master_of_the_elements = make_buff( this, "master_of_the_elements", talent.master_of_the_elements->effectN(1).trigger() )
           ->set_default_value( talent.master_of_the_elements->effectN( 2 ).percent() );
@@ -13639,12 +13219,14 @@ void shaman_t::create_buffs()
         buff.static_accumulation->expire();
       }
     } )
-    ->set_tick_callback( [ this ]( buff_t*, int, timespan_t ) {
+    ->set_tick_callback( [ this ]( buff_t*, int, timespan_t tick_time ) {
       if ( target->is_sleeping() )
       {
         return;
       }
 
+      // The hit on application is a proc, the later ones are not
+      action.doom_winds->not_a_proc = tick_time > 0_ms;
       action.doom_winds->execute_on_target( target );
     } );
 
@@ -13791,6 +13373,7 @@ void shaman_t::init_rng()
   rng_obj.awakening_storms = get_rppm( "awakening_storms", talent.awakening_storms );
   rng_obj.lively_totems = get_rppm( "lively_totems", talent.lively_totems );
   rng_obj.totemic_rebound = get_rppm( "totemic_rebound", talent.totemic_rebound );
+  rng_obj.void_flames = get_rppm( "void_flames", spell.mid3_enhancement_2p );
 
   if ( options.ancient_fellowship_positive == 0 ) {
     options.ancient_fellowship_positive = as<unsigned>( talent.ancient_fellowship->effectN( 3 ).base_value() );
@@ -13903,6 +13486,12 @@ void shaman_t::init_special_effects()
         return false;
       } );
 
+  // Chronosurge does not proc from Lava Burst, its damage is a triggered spell (285452) in game.
+  callbacks.register_callback_trigger_function(
+      1328806, dbc_proc_callback_t::trigger_fn_type::CONDITION,
+      [ id = 51505U ]( const dbc_proc_callback_t*, const proc_data_t& data, player_t*, action_state_t*,
+                       proc_trigger_type_e ) { return data->id() != id; } );
+
   parse_player_effects_t::init_special_effects();
 }
 
@@ -13973,11 +13562,8 @@ void shaman_t::apply_action_effects( parse_effects_t* a )
   eff::source_eff_builder_t( buff.lightning_strikes ).build( a );
   eff::source_eff_builder_t( buff.ascendance ).build( a );
   eff::source_eff_builder_t( buff.hot_hand ).build( a );
+  eff::source_eff_builder_t( buff.elemental_infusion ).build( a );
   eff::source_eff_builder_t( buff.arc_discharge ).build( a );
-  if ( spell.mid3_enh_4pc->ok() )
-  {
-    eff::source_eff_builder_t( buff.elemental_infusion ).build( a );
-  }
   eff::source_eff_builder_t( buff.whirling_earth )
     .add_affect_list( affect_list_t( 1 ).remove_spell( 467283 ) ) // Splitstream Sundering
     .build( a );
@@ -14202,9 +13788,6 @@ void shaman_t::init_action_list_enhancement()
   def->add_action( "call_action_list,name=aoe,if=active_enemies>1" );
 
   // AOE
-  // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
-  if ( ad_122 )
-    aoe->add_action( "lava_lash,if=buff.arc_discharge.stack=2|buff.arc_discharge.up&buff.arc_discharge.remains<=1.5" );
   aoe->add_action( "voltaic_blaze,if=talent.surging_totem.enabled&dot.flame_shock.remains=0" );
   aoe->add_action( "flame_shock,if=!ticking" );
   aoe->add_action( "surging_totem" );
@@ -14254,9 +13837,6 @@ void shaman_t::init_action_list_enhancement()
   cooldowns->add_action( "invoke_external_buff,name=power_infusion,if=((talent.deeply_rooted_elements.enabled&buff.ascendance.remains>7.5)|(!talent.deeply_rooted_elements.enabled&(buff.ascendance.up|buff.doom_winds.up))|(fight_remains%%120<=20)|(!talent.ascendance.enabled&!talent.doom_winds.enabled&!talent.surging_totem.enabled)|cooldown.ascendance.remains<gcd.max)" );
 
   // Stormbringer Single Target
-  // 12.2 Arc Discharge: spend the empowered Lava Lash before the buff expires or overcaps.
-  if ( ad_122 )
-    single_sb->add_action( "lava_lash,if=buff.arc_discharge.stack=2|buff.arc_discharge.up&buff.arc_discharge.remains<=1.5" );
   single_sb->add_action( "primordial_storm,if=(buff.maelstrom_weapon.stack>=9|buff.primordial_storm.remains<=4&buff.maelstrom_weapon.stack>=5)" );
   single_sb->add_action( "voltaic_blaze,if=dot.flame_shock.remains=0&time<5" );
   single_sb->add_action( "flame_shock,if=!ticking" );
@@ -14310,24 +13890,6 @@ void shaman_t::init_action_list_enhancement()
   single_totemic->add_action( "crash_lightning" );
   single_totemic->add_action( "lightning_bolt,if=buff.maelstrom_weapon.stack>=5" );
   single_totemic->add_action( "flame_shock" );
-
-  // 12.2 Arc Discharge: other Lava Lash lines hold a single stack for the second one (a spend that leaves a stack resets
-  // Lava Lash, and 2 stacks make the first Lava Lash +150%).
-  if ( ad_122 )
-  {
-    const std::string hold = "!(buff.arc_discharge.stack=1&buff.arc_discharge.remains>1.5)";
-    for ( auto* list : { single_sb, aoe } )
-    {
-      for ( size_t i = 1; i < list->action_list.size(); i++ )
-      {
-        std::string& a = list->action_list[ i ].action_;
-        if ( a == "lava_lash" )
-          a = "lava_lash,if=" + hold;
-        else if ( util::str_prefix_ci( a, "lava_lash,if=" ) && a.find( ',', 13 ) == std::string::npos )
-          a = "lava_lash,if=(" + a.substr( 13 ) + ")&" + hold;
-      }
-    }
-  }
 
 // def->add_action( "call_action_list,name=opener" );
 }
@@ -14666,18 +14228,12 @@ void shaman_t::reset()
   buffer_tier           = false;
 
   ls_counter = 0U;
+  asc_dw_counter = 0U;
   dre_attempts = 0U;
   aws_counter                    = 0U;
-  asc_dw_casts                   = 0U;
-  asc_dw_mw_spent                = 0U;
-  asc_dw_last_proc               = timespan_t::min();
-  asc_dw_mw_trigger              = false;
-  dre_casts                      = 0U;
-  dre_last_proc                  = timespan_t::min();
-  ad_strike_stormblast           = false;
-  void_flames_last_roll          = timespan_t::zero();
-  void_flames_dry_time           = timespan_t::zero();
+  stormflurry_chain = 0U;
   lava_surge_attempts_normalized = 0.0;
+  void_flames_blp = 0_ms;
   action.ti_trigger = nullptr;
 
   pet.all_wolves.clear();

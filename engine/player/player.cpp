@@ -13743,9 +13743,6 @@ void player_t::create_options()
                             midnight_opts.worldsong_emitter_uptime, 0.0, 1.0 ) );
   add_option(     opt_bool( "midnight.experimental_midnights_edge",
                             midnight_opts.experimental_midnights_edge ) );
-  add_option(   opt_string( "midnight.cosmic_communicator_stat",
-                            midnight_opts.cosmic_communicator_stat ) );
-  add_option( opt_bool( "midnight.chronosurge_on_hit", midnight_opts.chronosurge_on_hit ) );
 }
 
 player_t* player_t::create( sim_t*, const player_description_t& )

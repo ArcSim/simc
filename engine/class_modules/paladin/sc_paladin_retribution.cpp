@@ -48,34 +48,19 @@ void corrupted_buff_t::expire_override( int expiration_stacks, timespan_t remain
   event_t::cancel( threshold_event );
 }
 
-void corrupted_buff_t::spender_hit( bool consumed )
+// 2026-12-30 -- Currently on PTR it appears that every target that loses its Corrupted Judgment has to succeed in a roll
+// of its own. A success while the buff is up does nothing but reset bad luck protection.
+void corrupted_buff_t::trigger_from_judgments( int judgments )
 {
-  consumed_marks += consumed;
-  if ( pending )
-    return;
-
-  // One attempt per cast, after its last target was hit
-  pending = true;
-  make_event( *sim, 0_ms, [ this ] { roll(); } );
-}
-
-// In logs one roll is made for every enemy that loses its Corrupted Judgment, and all of them have to succeed.
-// Every Final Verdict and Divine Storm counts as an attempt for bad luck protection, even while the buff is up.
-void corrupted_buff_t::roll()
-{
-  int marks = std::exchange( consumed_marks, 0 );
-  pending   = false;
-
-  accumulated += std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
-  rppm->set_accumulated_blp( accumulated );
-  double chance = std::min( rppm->proc_chance(), 1.0 );
+  accumulated_blp += std::min( sim->current_time() - rppm->get_last_trigger_attempt(), 3.5_s );
+  rppm->set_accumulated_blp( accumulated_blp );
+  double chance = rppm->proc_chance();
   rppm->set_last_trigger_attempt( sim->current_time() );
 
-  if ( marks == 0 || !rng().roll( std::pow( chance, marks ) ) )
+  if ( judgments == 0 || !rng().roll( std::pow( chance, judgments ) ) )
     return;
 
-  // A success while the buff is up gives nothing, but bad luck protection starts over
-  accumulated = 0_ms;
+  accumulated_blp = 0_ms;
   if ( !check() )
     execute();
 }
@@ -83,9 +68,7 @@ void corrupted_buff_t::roll()
 void corrupted_buff_t::reset()
 {
   buff_t::reset();
-  accumulated    = 0_ms;
-  consumed_marks = 0;
-  pending        = false;
+  accumulated_blp = 0_ms;
   threshold_event = nullptr;
 }
 
@@ -430,18 +413,6 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     }
   };
   light_within_t* lw;
-
-  // Blade of Vengeance (404358) is reduced beyond 5 enemies, the main target of Blade of Justice does not count and is never reduced
-  double composite_aoe_multiplier( const action_state_t* s ) const override
-  {
-    double m = paladin_melee_attack_t::composite_aoe_multiplier( s );
-
-    if ( s->chain_target > 0 && s->n_targets > 6 )
-      m *= std::sqrt( 5.0 / ( s->n_targets - 1 ) );
-
-    return m;
-  }
-
   blade_of_justice_t(paladin_t* p, double mul)
     : paladin_melee_attack_t( "blade_of_justice_walk_into_light", p, p->talents.blade_of_justice ),
     lw(nullptr)
@@ -453,6 +424,8 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     {
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe                 = -1;
+      reduced_aoe_targets = 5;
+      full_amount_targets = 1;
     }
     if ( p->talents.light_within_3->ok() )
     {
@@ -472,6 +445,8 @@ struct blade_of_justice_t : public paladin_melee_attack_t
     {
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe = -1;
+      reduced_aoe_targets = 5;
+      full_amount_targets = 1;
     }
     if (p->talents.light_within_3->ok())
     {
@@ -481,6 +456,15 @@ struct blade_of_justice_t : public paladin_melee_attack_t
 
     triggers_higher_calling   = true;
     affected_by.highlords_judgment = true;
+  }
+
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    paladin_melee_attack_t::snapshot_state( s, rt );
+
+    // Blade of Vengeance's reduction does not count the main target
+    if ( s->n_targets > 1 )
+      s->n_targets--;
   }
 
   void execute() override
@@ -708,12 +692,15 @@ struct divine_storm_t: public holy_power_consumer_t<paladin_melee_attack_t>
 
     if ( sunrise_echo )
     {
-      if ( p()->try_second_sunrise() )
+      if ( p()->trigger_second_sunrise() )
+      {
+        // TODO(mserrano): validate the correct delay here
         sunrise_echo->start_action_execute_event( 200_ms );
+      }
 
-      // Tempest lands a moment later and is a try of its own, without a repeat
+      // Tempest hits slightly later and is an attempt as well, but does not hit again
       if ( tempest )
-        make_event( *sim, rng().range( 20_ms, 120_ms ), [ this ] { p()->try_second_sunrise(); } );
+        make_event( *sim, rng().range( 20_ms, 120_ms ), [ this ] { p()->trigger_second_sunrise(); } );
     }
   }
 
@@ -864,6 +851,7 @@ struct seething_flames_t : public paladin_spell_t
     paladin_spell_t( name, p, p->find_spell( spell_id ) )
   {
     background = true;
+    triggers_rush_of_light = true;
     // This is from logs; I assume it must be in spelldata somewhere but have not yet found it.
     base_aoe_multiplier *= 0.6;
 
@@ -908,6 +896,8 @@ struct wake_of_ashes_t : public paladin_spell_t
       background = true;
 
     may_crit = true;
+    // Only the two later hits trigger it
+    triggers_rush_of_light = !p->bugs;
 
     if ( p->talents.seething_flames->ok() )
     {
@@ -1340,7 +1330,6 @@ void paladin_t::init_spells_retribution()
     spec.judgment_4 = find_specialization_spell( 231663 );
     spec.improved_crusader_strike = find_specialization_spell( 383254 );
 
-    spells.greater_judgment_debuff = find_spell( 197277 );
     if (sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ))
       spells.judgment_debuff = find_spell( 1326253 );
     else
@@ -1356,7 +1345,6 @@ void paladin_t::init_spells_retribution()
   spells.judgment_ret_dt           = find_spell( 406957 );
   spells.hammer_of_wrath_ret       = find_spell( 24275 );
   spells.hammer_of_wrath_ret_dt    = find_spell( 1279408 );
-  spells.truths_wake               = find_spell( 403695 );
   spells.crusading_strikes_data    = find_spell( 406834 );
 }
 

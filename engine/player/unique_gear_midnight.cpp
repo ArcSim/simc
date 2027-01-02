@@ -5434,97 +5434,6 @@ void flickering_azerite_corestone( special_effect_t& effect )
   effect.custom_buff = stacking_buff;
 }
 
-// Cosmic Communicator
-// 1319390 Use driver, 120 s cooldown, 20 s
-// 1328445 Stat value
-// 1328468 / 1328473 / 1328474 Haste / Crit / Mastery buffs, 20 s (not in the extracted data)
-// The player picks the stat by what they do after using it: 5 damaging abilities = Mastery, 2 jumps = Crit,
-// moving to a spot = Haste. The few seconds that takes are not modelled.
-void cosmic_communicator( special_effect_t& effect )
-{
-  auto stat = STAT_MASTERY_RATING;
-  if ( util::str_compare_ci( effect.player->midnight_opts.cosmic_communicator_stat, "crit" ) )
-    stat = STAT_CRIT_RATING;
-  else if ( util::str_compare_ci( effect.player->midnight_opts.cosmic_communicator_stat, "haste" ) )
-    stat = STAT_HASTE_RATING;
-
-  effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
-                           ->add_stat( stat, effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect ) )
-                           ->set_cooldown( 0_ms );
-}
-
-// Oblivion's Severed Claw
-// 1319843 Driver, e1: damage, e2: mastery, e3: damage on a lone target, in percent of the normal hit (tooltip: "increases by")
-// 1324592 Damage
-// 1324601 Mastery buff
-void oblivions_severed_claw( special_effect_t& effect )
-{
-  struct abyssal_crush_t : public generic_proc_t
-  {
-    buff_t* might;
-    double single_target_mul;
-
-    abyssal_crush_t( const special_effect_t& e )
-      : generic_proc_t( e, "abyssal_crush", e.player->find_spell( 1324592 ) ),
-        single_target_mul( e.driver()->effectN( 3 ).percent() )
-    {
-      // PTR logs: 3 times the hit on a lone target (4 players), less for each target past the 8th
-      aoe         = -1;
-      reduced_aoe_targets = 8;
-      base_dd_min = base_dd_max = e.driver()->effectN( 1 ).average( e );
-
-      might = create_buff<stat_buff_t>( e.player, e.player->find_spell( 1324601 ) )
-                  ->add_stat( STAT_MASTERY_RATING, e.driver()->effectN( 2 ).average( e ) );
-    }
-
-    double composite_aoe_multiplier( const action_state_t* s ) const override
-    {
-      double m = generic_proc_t::composite_aoe_multiplier( s );
-
-      if ( s->n_targets == 1 )
-        m *= single_target_mul;
-
-      return m;
-    }
-
-    void execute() override
-    {
-      generic_proc_t::execute();
-
-      if ( num_targets_hit == 1 )
-        might->trigger();
-    }
-  };
-
-  effect.execute_action = create_proc_action<abyssal_crush_t>( "abyssal_crush", effect );
-
-  new dbc_proc_callback_t( effect.player, effect );
-}
-
-// Extermination Authorization
-// 1312093 Driver, e1: mastery
-// 1312095 Buff
-void extermination_authorization( special_effect_t& effect )
-{
-  effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.trigger() )
-                           ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) )
-                           ->set_rppm( RPPM_DISABLE );
-
-  new dbc_proc_callback_t( effect.player, effect );
-}
-
-// Soulflayer's Relic
-// 1323755 Use driver, 180 s cooldown, damage split between targets
-// 1323757 e1: damage, e2: crit (low chance, 5 s: not modelled)
-void soulflayers_relic( special_effect_t& effect )
-{
-  auto damage = create_proc_action<generic_aoe_proc_t>( "soulflayers_relic", effect, effect.driver() );
-  damage->base_dd_min = damage->base_dd_max =
-      effect.player->find_spell( 1323757 )->effectN( 1 ).average( effect ) * role_mult( effect );
-
-  effect.execute_action = damage;
-}
-
 // Worldsong Emitter
 // 1319600 Driver
 // 1323882 Area Trigger
@@ -5560,6 +5469,58 @@ void worldsong_emitter( special_effect_t& effect )
   new worldsong_emitter_t( effect, buff );
 }
 
+// Cosmic Communicator
+// 1319390 Driver
+// 1328445 Equip driver, stat value
+// TODO: The stat comes from the experiment the player completes. Assume Mastery (5 damaging abilities), right away.
+void cosmic_communicator( special_effect_t& effect )
+{
+  auto stat_value = effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect );
+
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
+                           ->add_stat( STAT_MASTERY_RATING, stat_value )
+                           ->set_cooldown( 0_ms );
+}
+
+// Extermination Authorization
+// 1312093 Driver
+// 1312095 Buff
+void extermination_authorization( special_effect_t& effect )
+{
+  effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.trigger() )
+                           ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) )
+                           ->set_rppm( RPPM_DISABLE );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
+// Prototype Pocket Forge
+// 1319405 Driver
+// 1324165 Focused Beam
+// 1324190 Arcane Forgeblast
+void prototype_pocket_forge( special_effect_t& effect )
+{
+  auto beam     = create_proc_action<generic_proc_t>( "focused_beam", effect, 1324165 );
+  beam->base_td = effect.driver()->effectN( 1 ).average( effect ) * role_mult( effect );
+  // 2026-12-31 -- Currently the beam does not appear to crit.
+  beam->tick_may_crit = false;
+
+  auto blast         = create_proc_action<generic_proc_t>( "arcane_forgeblast", effect, 1324190 );
+  blast->base_dd_min = blast->base_dd_max = effect.driver()->effectN( 2 ).average( effect ) * role_mult( effect );
+  blast->aoe                 = -1;
+  blast->reduced_aoe_targets = 8;
+  blast->full_amount_targets = 1;
+
+  // The player chooses between the two, assume the beam on a single target and the blast on more.
+  effect.player->callbacks.register_callback_execute_function(
+      effect.spell_id, [ beam, blast ]( auto, auto, player_t* t, auto ) {
+        auto action = t->sim->target_non_sleeping_list.size() > 1 ? blast : beam;
+        action->execute_on_target( t );
+      } );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
 // Overloaded Titancore
 // 1319654 Driver
 // 1327463 ???
@@ -5591,21 +5552,20 @@ void overloaded_titancore( special_effect_t& effect )
 
     void bump( int s, double v ) override
     {
-      if ( !check() )
-      {
-        crits = 0;
-        stat_buff_t::bump( s, v );
-        return;
-      }
+      bool strike = check() && ++crits % titanic_strike_crits == 0;
 
-      // Every 10th critical strike is a Titanic Strike, and it adds a stack of its own. Stacks are never lost before the buff ends.
-      bool strike = ++crits % titanic_strike_crits == 0;
-
+      // After the first Titanic Strike only the strikes themselves add stacks.
       if ( strike || crits < titanic_strike_crits )
         stat_buff_t::bump( s, v );
 
       if ( strike )
         titanic_strike->execute_on_target( player->target );
+    }
+
+    void expire_override( int s, timespan_t r ) override
+    {
+      stat_buff_t::expire_override( s, r );
+      crits = 0;
     }
   };
 
@@ -5622,63 +5582,6 @@ void overloaded_titancore( special_effect_t& effect )
   overheat_cb->activate_with_buff( buff );
 
   effect.custom_buff = buff;
-  new dbc_proc_callback_t( effect.player, effect );
-}
-
-// Prototype Pocket Forge
-// 1319405 Driver, e1: damage of one beam tick, e2: damage of the blast
-// 1324165 Focused Beam, a tick every 1 s for 4 s
-// 1324190 Arcane Forgeblast damage
-void prototype_pocket_forge( special_effect_t& effect )
-{
-  struct arcane_forgeblast_t : public generic_proc_t
-  {
-    arcane_forgeblast_t( const special_effect_t& e )
-      : generic_proc_t( e, "arcane_forgeblast", e.player->find_spell( 1324190 ) )
-    {
-      aoe                 = -1;
-      reduced_aoe_targets = 8;
-      full_amount_targets = 1;
-      base_dd_min = base_dd_max = e.driver()->effectN( 2 ).average( e ) * role_mult( e );
-    }
-  };
-
-  struct focused_beam_t : public generic_proc_t
-  {
-    focused_beam_t( const special_effect_t& e ) : generic_proc_t( e, "focused_beam", e.player->find_spell( 1324165 ) )
-    {
-      base_td       = e.driver()->effectN( 1 ).average( e ) * role_mult( e );
-      tick_may_crit = false;
-    }
-  };
-
-  struct prototype_pocket_forge_t : public generic_proc_t
-  {
-    action_t* blast;
-    action_t* beam;
-
-    prototype_pocket_forge_t( const special_effect_t& e )
-      : generic_proc_t( e, "prototype_pocket_forge", e.driver() ),
-        blast( create_proc_action<arcane_forgeblast_t>( "arcane_forgeblast", e ) ),
-        beam( create_proc_action<focused_beam_t>( "focused_beam", e ) )
-    {
-      cooldown->duration = 0_ms;
-      add_child( blast );
-      add_child( beam );
-    }
-
-    void execute() override
-    {
-      // The player picks the mode. Assume the beam on one target, the blast on more.
-      if ( sim->target_non_sleeping_list.size() > 1 )
-        blast->execute_on_target( target );
-      else
-        beam->execute_on_target( target );
-    }
-  };
-
-  effect.execute_action = create_proc_action<prototype_pocket_forge_t>( "prototype_pocket_forge", effect );
-
   new dbc_proc_callback_t( effect.player, effect );
 }
 
@@ -5952,6 +5855,49 @@ void burning_soulsplinter( special_effect_t& effect )
   };
 
   effect.execute_action = create_proc_action<burning_soulsplinter_t>( "burning_soulsplinter", effect, buff );
+
+  new dbc_proc_callback_t( effect.player, effect );
+}
+
+// Oblivions Severed Claw
+// 1319843 Driver
+// 1324592 Damage
+// 1324601 Buff
+void oblivions_severed_claw( special_effect_t& effect )
+{
+  auto buff = create_buff<stat_buff_t>( effect.player, "abyssal_might", effect.player->find_spell( 1324601 ) )
+                  ->set_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 2 ).average( effect ) );
+
+  struct abyssal_crush_t : public generic_proc_t
+  {
+    buff_t* buff;
+    double pct_increase;
+
+    abyssal_crush_t( const special_effect_t& e, buff_t* b )
+      : generic_proc_t( e, "abyssal_crush", e.player->find_spell( 1324592 ) ), buff( b ), pct_increase( 0.0 )
+    {
+      base_dd_min = base_dd_max = e.driver()->effectN( 1 ).average( e );
+      aoe                       = -1;
+      pct_increase              = e.driver()->effectN( 3 ).percent();
+    }
+
+    double composite_aoe_multiplier( const action_state_t* s ) const override
+    {
+      double mult = generic_proc_t::composite_aoe_multiplier( s );
+      if ( s->n_targets == 1 )
+        mult *= pct_increase;
+      return mult;
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      generic_proc_t::impact( s );
+      if ( s->n_targets == 1 )
+        buff->trigger();
+    }
+  };
+
+  effect.execute_action = create_proc_action<abyssal_crush_t>( "abyssal_crush", effect, buff );
 
   new dbc_proc_callback_t( effect.player, effect );
 }
@@ -7641,38 +7587,6 @@ void venomfang( special_effect_t& effect )
 }  // namespace bite_of_zuljan
 namespace fabled
 {
-// Enhancement hits that share a spell with a button or with each other, as the PTR logs have them: 1 sets the effects off, -1 never does,
-// 0 has no rule of its own.
-int enhancement_hit( const action_state_t* s )
-{
-  const action_t* a = s->action;
-
-  if ( a->player->specialization() != SHAMAN_ENHANCEMENT )
-    return 0;
-
-  auto made_by = [ a ]( util::string_view suffix ) {
-    return a->name_str.size() > suffix.size() &&
-           a->name_str.compare( a->name_str.size() - suffix.size(), suffix.size(), suffix.data(), suffix.size() ) == 0;
-  };
-
-  switch ( a->data().id() )
-  {
-    // Doom Winds: the hit at the moment it starts never does, the later ones do
-    case 469270:
-    {
-      const buff_t* doom_winds = buff_t::find( a->player, "doom_winds" );
-      return doom_winds && doom_winds->elapsed( a->sim->current_time() ) <= 0_ms ? -1 : 1;
-    }
-    // Lightning Bolt, Chain Lightning, Tempest: the bolt of Primordial Storm never does, one thrown by Windstrike does
-    case 188196:
-    case 188443:
-    case 452201:
-      return made_by( "_ps" ) ? -1 : made_by( "_ti" ) ? 1 : 0;
-    default:
-      return 0;
-  }
-}
-
 // What the effects with "your hits have a chance" react to in the PTR logs: a button press, an auto attack, the tick of a debuff, and any
 // other hit only when its own spell carries "Not a Proc". Class modules that set not_a_proc for every ability do not count here.
 bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
@@ -7681,9 +7595,6 @@ bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
     return type != TRIGGER_ACTION_PROC;
 
   const action_t* a = s->action;
-
-  if ( int rule = enhancement_hit( s ) )
-    return rule > 0;
 
   // The button press itself, made by SimC as a hit of another press: Void Shot (Aimed Shot), Dreamsurge (Starsurge).
   // Twin Flame and Doom Winds have no press and no flag, and still set them off in the logs.
@@ -7723,12 +7634,6 @@ bool can_trigger_fabled( const action_state_t* s, proc_trigger_type_e type )
 // 1328946 Driver
 void readiness( special_effect_t& effect )
 {
-  // The driver lists the spell on the button. These two actions are made from another spell of the same cooldown.
-  static const std::vector<std::pair<unsigned, unsigned>> buttons = { { 1219480, 114050 },     // Ascendance (Elemental)
-                                                                      { 430014, 442726 } };  // Malevolence
-  // On the list, but its cooldown is not shorter in the PTR logs
-  static const unsigned grimoire_imp_lord = 1276452;
-
   effect.player->register_init_finished_callback( [ &effect ]( player_t* ) {
     for ( auto action : effect.player->action_list )
     {
@@ -7743,6 +7648,17 @@ void readiness( special_effect_t& effect )
         continue;
       }
 
+      // 2026-12-31 -- Grimoire: Imp Lord has the label, but its cooldown currently does not recharge faster.
+      if ( effect.player->bugs && action->data().id() == 1276452 )
+        continue;
+
+      // The label is on the spell of the button, these two actions use the data of another one.
+      const spell_data_t* spell = &action->data();
+      if ( spell->id() == 1219480 )  // Ascendance (Elemental)
+        spell = effect.player->find_spell( 114050 );
+      else if ( spell->id() == 430014 )  // Malevolence
+        spell = effect.player->find_spell( 442726 );
+
       for ( size_t i = 1; i <= effect.driver()->effect_count(); i++ )
       {
         const auto& eff = effect.driver()->effectN( i );
@@ -7756,16 +7672,11 @@ void readiness( special_effect_t& effect )
         if ( !is_cdr )
           continue;
 
-        bool affected = action->data().affected_by_all( eff ) && action->data().id() != grimoire_imp_lord;
+        // A label only reaches regular cooldowns, charges need the effect for their category.
+        if ( eff.subtype() == A_MOD_RECHARGE_RATE_LABEL && spell->charge_cooldown() > 0_ms )
+          continue;
 
-        if ( auto it = range::find( buttons, action->data().id(), &std::pair<unsigned, unsigned>::first ); it != buttons.end() )
-          affected = effect.player->find_spell( it->second )->affected_by_all( eff );
-
-        // A label only reaches regular cooldowns. A cooldown stored as charges needs an effect for its category.
-        if ( eff.subtype() == A_MOD_RECHARGE_RATE_LABEL && action->data().charge_cooldown() > 0_ms )
-          affected = false;
-
-        if ( affected && action->cooldown )
+        if ( spell->affected_by_all( eff ) && action->cooldown )
         {
           effect.player->sim->print_debug( "{} {} recharge rate modified by {}% by {}", effect.player->name(), *action,
                                            eff.base_value(), eff );
@@ -7781,45 +7692,9 @@ void readiness( special_effect_t& effect )
 // 1328807 Buff
 void chronosurge( special_effect_t& effect )
 {
+  effect.proc_flags2_ = PF2_ALL_HIT;
   effect.custom_buff = create_buff<stat_buff_t>( effect.player, effect.driver()->effectN( 1 ).trigger() )
                            ->add_stat_from_effect_type( A_MOD_RATING, effect.driver()->effectN( 1 ).average( effect ) );
-
-  if ( !effect.player->midnight_opts.chronosurge_on_hit )
-  {
-    effect.proc_flags2_ = PF2_ALL_HIT;
-
-    new dbc_proc_callback_t( effect.player, effect );
-    return;
-  }
-
-  // Every damaging hit of an ability rolls, on each target it hits; gained buffs do not. PTR logs of Enhancement on packs: Windfury,
-  // Doom Winds, Tempest and the Flame Shock hit roll too, while Lightning Rod, Ride the Lightning, Stormblast, the weapon imbue, Void
-  // Flames and the Crash Lightning hits from strikes do not.
-  effect.proc_flags2_ = PF2_ALL_HIT;
-
-  static const std::vector<unsigned> enhancement_hits = {
-    25504, 469270, 32175, 32176, 115357, 115360, 60103, 187874, 188196, 188389, 188443, 197214, 452201, 467283, 1218113, 1218116,
-    1218118 };
-
-  bool enhancement = effect.player->specialization() == SHAMAN_ENHANCEMENT;
-
-  effect.player->callbacks.register_callback_trigger_function(
-      effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      [ enhancement ]( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e type ) {
-        if ( !s || s->result_amount <= 0 )
-          return false;
-
-        if ( enhancement )
-          return enhancement_hit( s ) >= 0 && range::contains( enhancement_hits, s->action->id );
-
-        return can_trigger_fabled( s, type );
-      } );
-
-  effect.set_can_proc_from_procs( true );
-
-  // The list decides alone: Tempest rolls although it lacks the class ability flag
-  if ( enhancement )
-    effect.set_can_only_proc_from_class_abilities( false );
 
   new dbc_proc_callback_t( effect.player, effect );
 }
@@ -8123,19 +7998,16 @@ void register_special_effects()
   register_special_effect( 1312060, trinkets::flickering_azerite_corestone );
   register_special_effect( 1319600, trinkets::worldsong_emitter );
   register_special_effect( 1319654, trinkets::overloaded_titancore );
-  register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1319390, trinkets::cosmic_communicator );
-  register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
-  register_special_effect( 1319472, DISABLED_EFFECT );  // Prism of the Endless Cosmos' values
-  register_special_effect( 1328445, DISABLED_EFFECT );  // Cosmic Communicator's stat value
-  register_special_effect( 1319843, trinkets::oblivions_severed_claw );
+  register_special_effect( 1328445, DISABLED_EFFECT );  // Cosmic Communicator equip driver
   register_special_effect( 1312093, trinkets::extermination_authorization );
-  register_special_effect( 1323755, trinkets::soulflayers_relic );
-  register_special_effect( 1323757, DISABLED_EFFECT );  // Soulflayer's Relic's values
+  register_special_effect( 1319405, trinkets::prototype_pocket_forge );
   register_special_effect( 1324896, trinkets::world_souls_fleeting_splinter );
   register_special_effect( 1324898, trinkets::mending_soulsplinter );
   register_special_effect( 1324899, trinkets::warding_soulsplinter );
   register_special_effect( 1324900, trinkets::burning_soulsplinter );
+  register_special_effect( 1319843, trinkets::oblivions_severed_claw );
+  register_special_effect( 1327566, trinkets::prism_of_the_endless_cosmos );
   reset_version_check();
   // Weapons
   register_special_effect( { 1253357, 1253359 }, weapons::torments_duality );  // umbral sabre & radiant foil

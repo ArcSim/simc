@@ -1560,6 +1560,7 @@ struct psychic_link_base_t final : public priest_spell_t
   psychic_link_base_t( util::string_view n, priest_t& p, const spell_data_t* s ) : priest_spell_t( n, p, s )
   {
     background = true;
+    callbacks  = false;
     may_crit   = false;
     may_miss   = false;
     radius     = data().effectN( 1 ).radius_max();
@@ -2249,7 +2250,7 @@ void priest_t::create_buffs_shadow()
           ->set_stack_change_callback( ( [ this ]( buff_t* b, int, int cur ) {
             if ( cur == b->max_stack() )
             {
-              // The new Thing's own Shadowy Apparitions are the first stack of the next count
+              // The Shadowy Apparitions of the new Thing from Beyond are the first stack of the next count
               make_event( b->sim, [ this, b ] {
                 b->cancel();
                 spawn_thing_from_beyond( target );

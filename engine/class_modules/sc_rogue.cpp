@@ -66,6 +66,31 @@ struct fatebound_t
   }
 };
 
+// Draws one card per combo point, with at most one success per cast
+struct poison_bomb_rng_t : public shuffled_rng_t
+{
+  using shuffled_rng_t::shuffled_rng_t;
+
+  bool draw( int cards )
+  {
+    bool success = false;
+
+    for ( int i = 0; i < cards; i++ )
+    {
+      if ( trigger() == FAIL )
+        continue;
+
+      // Any further success is shuffled back into the deck
+      while ( success && *( position - 1 ) == SUCCESS && count_remains( FAIL ) > 0 )
+        player->rng().shuffle( position - 1, entries.end() );
+
+      success = true;
+    }
+
+    return success;
+  }
+};
+
 namespace actions
 {
   struct rogue_attack_t;
@@ -264,10 +289,6 @@ public:
 
   // Venomous Wounds energy refund overflow
   double venomous_wounds_accumulator;
-
-  // Poison Bomb deck
-  int poison_bomb_cards;
-  int poison_bombs_left;
 
   // Deadly Pursuit CDR list
   std::vector<cooldown_t*> deadly_pursuit_cooldowns;
@@ -1135,6 +1156,11 @@ public:
     accumulated_rng_t* overflowing_purse;
   } accumulated_rng;
 
+  struct shuffled_rngs_t
+  {
+    poison_bomb_rng_t* poison_bomb;
+  } shuffled_rng;
+
   // Set Bonus effects
   struct set_bonuses_t
   {
@@ -1178,8 +1204,6 @@ public:
     rogue_ready_trigger_threshold( 25 ),
     waiting_for_stance_delay_ready_event( false ),
     venomous_wounds_accumulator( 0 ),
-    poison_bomb_cards( 0 ),
-    poison_bombs_left( 0 ),
     shadow_techniques_counter( 0 ),
     deathstalkers_mark_debuff( nullptr ),
     auto_attack( nullptr ), melee_main_hand( nullptr ), melee_off_hand( nullptr ),
@@ -8398,28 +8422,7 @@ void actions::rogue_action_t<Base>::trigger_poison_bomb( const action_state_t* s
   if ( !p()->talent.assassination.poison_bomb->ok() || !ab::result_is_hit( state->result ) )
     return;
 
-  // They put 25 as value in spell data and divide it by 10 later, it's due to the int restriction.
-  const auto rs = cast_state( state );
-  // 2 bombs in every 40 combo points. An Envenom takes one bomb at most, a second one goes back into the deck.
-  bool bomb = false;
-  for ( int i = 0; i < as<int>( rs->get_combo_points() ); i++ )
-  {
-    if ( p()->poison_bomb_cards == 0 )
-    {
-      p()->poison_bomb_cards = 40;
-      p()->poison_bombs_left = 2;
-    }
-
-    if ( !bomb && p()->rng().roll( p()->poison_bombs_left / static_cast<double>( p()->poison_bomb_cards ) ) )
-    {
-      bomb = true;
-      p()->poison_bombs_left--;
-    }
-
-    p()->poison_bomb_cards--;
-  }
-
-  if ( bomb )
+  if ( p()->shuffled_rng.poison_bomb->draw( cast_state( state )->get_combo_points() ) )
   {
     make_event<ground_aoe_event_t>( *p()->sim, p(), ground_aoe_params_t()
       .target( state->target )
@@ -11259,6 +11262,14 @@ void rogue_t::init_rng()
 {
   player_t::init_rng();
 
+  if ( talent.assassination.poison_bomb->ok() )
+  {
+    // They put 50 as value in spell data and divide it by 10 later, it's due to the int restriction.
+    double chance = talent.assassination.poison_bomb->effectN( 1 ).percent() / 10;
+    // 2027-01-01 -- Logs show a deck of 40 on live and PTR
+    shuffled_rng.poison_bomb = get_rng<poison_bomb_rng_t>( "Poison Bomb", as<int>( 40 * chance ), 40 );
+  }
+
   if ( talent.fatebound.overflowing_purse->ok() )
   {
     // Adjust for no procs on back-to-back attempts, 1st attempt is always 0%
@@ -12193,8 +12204,6 @@ void rogue_t::reset()
   waiting_for_stance_delay_ready_event = false;
 
   venomous_wounds_accumulator = 0;
-
-  poison_bomb_cards = 0;
 
   if( options.initial_shadow_techniques >= 0 )
     shadow_techniques_counter = options.initial_shadow_techniques;

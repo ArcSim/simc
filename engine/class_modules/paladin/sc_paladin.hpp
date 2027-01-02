@@ -420,7 +420,6 @@ public:
     const spell_data_t* divine_power;
     const spell_data_t* divine_purpose_buff;
     const spell_data_t* judgment_debuff;
-    const spell_data_t* greater_judgment_debuff;
     const spell_data_t* sanctify;
     const spell_data_t* consecration;
     const spell_data_t* seal_of_reprisal;
@@ -469,7 +468,6 @@ public:
     const spell_data_t* judgment_ret_dt;
     const spell_data_t* hammer_of_wrath_ret;
     const spell_data_t* hammer_of_wrath_ret_dt;
-    const spell_data_t* truths_wake;
 
     // Tier stuff
     const spell_data_t* unrelenting_edict;
@@ -479,10 +477,8 @@ public:
   struct rppms_t {
   } rppm;
 
-  accumulated_rng_t* divine_purpose_rng = nullptr;
-
-  accumulated_rng_t* second_sunrise_rng = nullptr;
-  bool try_second_sunrise();
+  accumulated_rng_t* divine_purpose_rng;
+  accumulated_rng_t* second_sunrise_rng;
 
   // Talents
   struct talents_t
@@ -889,6 +885,7 @@ public:
   void cast_holy_armaments( player_t* target, armament usedArmament, armament_source src );
   void cast_lesser_armament( int amount, lesser_armament usedArmament );
   void trigger_greater_judgment( paladin_td_t* targetdata );
+  bool trigger_second_sunrise();
   bool get_how_availability() const;
   bool wings_up() const;
   bool templar() const;
@@ -1132,18 +1129,14 @@ struct corrupted_buff_t:public buff_t
   void start( int stacks, double value, timespan_t duration ) override;
   void expire_override( int expiration_stacks, timespan_t remaining_duration ) override;
   void reset() override;
-  void spender_hit( bool consumed );
+  void trigger_from_judgments( int judgments );
 
   private:
     void schedule_threshold();
-    void roll();
-
-    timespan_t accumulated;
-    int consumed_marks = 0;
-    bool pending = false;
 
     paladin_t* p;
     timespan_t threshold;
+    timespan_t accumulated_blp;
     event_t* threshold_event;
 };
 
@@ -1181,17 +1174,20 @@ public:
   bool hasted_cd;
 
   bool clears_judgment;
-  bool triggers_corrupted;
+  int judgments_cleared;
 
   bool triggers_higher_calling;
+
+  bool triggers_rush_of_light;
 
   paladin_action_t( util::string_view n, paladin_t* p, const spell_data_t* s = spell_data_t::nil() )
     : ab( n, p, s ),
       affected_by( affected_by_t() ),
       hasted_cd( false ),
       clears_judgment( false ),
-      triggers_corrupted( true ),
-      triggers_higher_calling( false )
+      judgments_cleared( 0 ),
+      triggers_higher_calling( false ),
+      triggers_rush_of_light( ab::energize_resource_() == RESOURCE_HOLY_POWER )
   {
     ab::track_cd_waste = s->cooldown() > 0_ms || s->charge_cooldown() > 0_ms;
 
@@ -1285,35 +1281,17 @@ public:
       if ( clears_judgment )
       {
         paladin_td_t* td = this->td( s->target );
-        // Hammer of Light consumes the debuff, but never procs Corrupted
-        if ( p()->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && triggers_corrupted )
-          p()->buffs.corrupted->spender_hit( td->debuff.judgment->check() > 0 );
         if ( td->debuff.judgment->up() )
+        {
           td->debuff.judgment->decrement();
+          judgments_cleared++;
+        }
       }
     }
 
-    if ( p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT && triggers_rush_of_light() )
+    if ( triggers_rush_of_light && p()->talents.rush_of_light->ok() && s->result == RESULT_CRIT )
     {
       p()->buffs.rush_of_light->trigger();
-    }
-  }
-
-  // Every Judgment grants Rush of Light (its Holy Power comes from a separate spell) and so do the two later waves of
-  // Wake of Ashes. Its first hit never does, even though that is the one that generates Holy Power (from logs).
-  bool triggers_rush_of_light() const
-  {
-    switch ( ab::id )
-    {
-      case 20271:
-      case 406957:
-      case 405345:
-      case 405350:
-        return true;
-      case 255937:
-        return false;
-      default:
-        return ab::energize_resource_() == RESOURCE_HOLY_POWER;
     }
   }
 
@@ -1556,6 +1534,14 @@ public:
       d->adjust_duration(
           timespan_t::from_millis( p->talents.herald_of_the_sun.endless_gleam->effectN( 2 ).base_value() ) );
     }
+
+    // Undisputed Ruling's Judgment does not increase the damage of the hit that applies it
+    if ( is_hammer_of_light_cleave && ab::result_is_hit( s->result ) && p->specialization() == PALADIN_RETRIBUTION &&
+         p->talents.templar.undisputed_ruling->ok() && p->talents.greater_judgment->ok() )
+    {
+      p->trigger_greater_judgment( this->td( s->target ) );
+    }
+
     ab::impact( s );
 
     if ( !is_hammer_of_light_cleave && p->talents.templar.hammerfall->ok() && p->cooldowns.hammerfall_icd->up() )
@@ -1629,7 +1615,7 @@ public:
       num_hopo_spent = 3.0;
     }
 
-
+    ab::judgments_cleared = 0;
     ab::execute();
 
     if ( triggers_endless_gleam && is_divine_storm && ab::execute_state->n_targets > 1 )
@@ -1726,10 +1712,7 @@ public:
     if ( should_continue )
     {
       // Triggered spenders, such as Empyrean Legacy's Divine Storm, must not consume or classify Divine Purpose.
-      // A Hammer of Light that is free from Light's Deliverance leaves Divine Purpose for the next spender.
-      bool free_hammer = p->specialization() == PALADIN_RETRIBUTION && is_hammer_of_light_main &&
-                         p->buffs.templar.hammer_of_light_free->up();
-      if ( !ab::background && p->buffs.divine_purpose->up() && !doesnt_consume_dp && !free_hammer )
+      if ( !ab::background && p->buffs.divine_purpose->up() && !doesnt_consume_dp )
       {
         p->buffs.divine_purpose->expire();
         if ( p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID2, B2 ) )
@@ -1785,11 +1768,17 @@ public:
     // Roll for Divine Purpose
     // 2024-08-04 Damage event of Hammer of Light cannot proc Divine Purpose, if you're Ret
     // (Although it is also likely that the driver being able to proc Divine Purpose is also a bug, but who knows
-    if ( triggers_divine_purpose && !( p->bugs && !is_hammer_of_light_main && is_hammer_of_light_cleave && p->specialization() == PALADIN_RETRIBUTION ) && p->talents.divine_purpose->ok() && 
-         ( p->divine_purpose_rng ? p->divine_purpose_rng->trigger() != 0 : this->rng().roll( p->talents.divine_purpose->effectN( 1 ).percent() ) ) )
+    if ( triggers_divine_purpose && !( p->bugs && !is_hammer_of_light_main && is_hammer_of_light_cleave && p->specialization() == PALADIN_RETRIBUTION ) && p->talents.divine_purpose->ok() && p->divine_purpose_rng->trigger() )
     {
       p->buffs.divine_purpose->trigger();
       p->procs.divine_purpose->occur();
+    }
+
+    // Hammer of Light consumes Corrupted Judgment, but never procs Corrupted
+    if ( ab::clears_judgment && !is_hammer_of_light_cleave &&
+         p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) )
+    {
+      p->buffs.corrupted->trigger_from_judgments( ab::judgments_cleared );
     }
 
     if ( p->talents.faiths_armor->ok() )

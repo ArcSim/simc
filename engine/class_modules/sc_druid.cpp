@@ -54,9 +54,9 @@ namespace pets
 struct denizen_of_the_dream_t;
 struct dread_shade_t;
 struct force_of_nature_t;
-struct wilds_treant_t;
 struct grove_guardian_t;
 struct sylvan_beckoning_t;
+struct wilds_treant_t;
 }
 
 enum form_e : unsigned
@@ -105,7 +105,7 @@ enum flag_e : uint32_t
   CASCADE      = 0x00010000,  // star cascade talent
   SYLVAN       = 0x00020000,  // sylvan beckoning dryad starfall
   CELESTIAL    = 0x00040000,  // bear mid1 4pc
-  TORRENT      = 0x00080000,  // dream torrent starfall
+  TORRENT      = 0x00080000,  // dream torrent talent
 };
 
 template <typename T>
@@ -542,51 +542,14 @@ struct druid_t final : public parse_player_effects_t
   event_t* astral_power_decay;
   player_t* stellar_amplification_target;
   moon_stage_e moon_stage;
+  timespan_t emerald_overflow_extension;
   // Feral
   timespan_t halazzis_fury_duration;  // mid2 2pc
-  double void_slash_energy = 0.0;     // mid3 2pc
+  double void_slash_energy;           // mid3 2pc
   // Guardian
   player_t* red_moon_target;  // lunar wrath hits most recent rm target
   timespan_t rampant_thorn_berserk_extension;  // mid2 4pc
   double dark_shard_rage = 0.0;  // mid3 4pc
-
-  // A set number of procs in every so many points of a resource. A cast takes one at most, the cast that ends a deck
-  // still draws from it and the rest of its cost counts for the next one.
-  struct spend_deck_t
-  {
-    double size;
-    int procs;
-    double points_left;
-    int procs_left;
-
-    spend_deck_t( double s, int n ) : size( s ), procs( n ), points_left( s ), procs_left( n ) {}
-
-    void reset()
-    {
-      points_left = size;
-      procs_left = procs;
-    }
-
-    bool draw( rng::rng_t& rng, double cost )
-    {
-      bool hit = procs_left > 0 && ( cost >= points_left || rng.roll( cost * procs_left / points_left ) );
-
-      procs_left -= hit;
-      points_left -= cost;
-
-      if ( points_left <= 0 )
-      {
-        points_left += size;
-        procs_left = procs;
-      }
-
-      return hit;
-    }
-  };
-
-  spend_deck_t voidfire_deck{ 1120.0, 20 };  // balance mid3
-  spend_deck_t dreamsurge_deck{ 450.0, 3 };
-  timespan_t emerald_overflow_extension = 0_ms;
 
   struct dot_list_t
   {
@@ -638,8 +601,6 @@ struct druid_t final : public parse_player_effects_t
 
   struct active_actions_t
   {
-    action_t* twin_claw = nullptr;
-    action_t* void_shrouded_claws = nullptr;  // mid3 4pc
     // General
     action_t* shift_to_caster;
     action_t* shift_to_bear;
@@ -663,10 +624,12 @@ struct druid_t final : public parse_player_effects_t
     action_t* sundered_firmament;
     action_t* fungal_growth;  // consolidated dot
     action_t* sunseeker_mushroom;
+    action_t* voidfire;  // mid3 2pc
 
     // Feral
     action_t* unseen_slash;
     action_t* unseen_swipe;
+    action_t* void_shrouded_claws;
 
     // Guardian
     action_t* after_the_wildfire_heal;
@@ -681,7 +644,6 @@ struct druid_t final : public parse_player_effects_t
     action_t* rampant_thorn;  // mid2 4pc
     action_t* spirits_wrath;  // wild guardian 1 damage
     action_t* sundering_roar_thrash;
-    action_t* voidfire;  // balance mid3
     action_t* thrash_flashing;
     action_t* vicious_brambles;  // wild guardian 2 damage
     action_t* waking_nightmare;  // placeholder
@@ -696,9 +658,6 @@ struct druid_t final : public parse_player_effects_t
     action_t* boundless_moonlight_heal;
     action_t* bursting_growth;
     action_t* dream_burst;
-    action_t* dream_spark;
-    action_t* dream_torrent;
-    action_t* dreamsurge;
     action_t* rampancy;
     action_t* star_cascade;
     action_t* sylvan_beckoning;
@@ -726,8 +685,6 @@ struct druid_t final : public parse_player_effects_t
         wilds_treant( "wilds_treant", p )
     {}
   } pets;
-
-  double wilds_treant_gained = 0.0;  // astral power gained since the last none shall harm the wilds treant
 
   // Auto-attacks
   weapon_t caster_form_weapon;
@@ -807,8 +764,8 @@ struct druid_t final : public parse_player_effects_t
     buff_t* flash_of_clarity;  // mid1 2pc
     buff_t* frantic_momentum;
     buff_t* halazzis_fury;  // mid2 2pc
-    buff_t* void_slash;            // mid3 2pc
-    buff_t* void_shrouded_claws;   // mid3 4pc
+    buff_t* void_shrouded_claws;  // mid3 4pc
+    buff_t* void_slash;  // mid3 2pc
     buff_t* hunger_for_battle;
     buff_t* incarnation_cat;
     buff_t* incarnation_cat_prowl;
@@ -927,9 +884,12 @@ struct druid_t final : public parse_player_effects_t
   struct rngs_t
   {
     proc_rng_t* convoke;
+    proc_rng_t* dreamsurge;
     proc_rng_t* ravage;
     proc_rng_t* bloodseeker_vines;
     proc_rng_t* symbiotic_blooms;
+    proc_rng_t* voidfire;  // mid3 2pc
+    proc_rng_t* wilds_treant;
     accumulated_rng_t* umbral_embrace = nullptr;
   } rngs;
 
@@ -1272,8 +1232,8 @@ struct druid_t final : public parse_player_effects_t
     player_talent_t dream_torrent;
     player_talent_t dreamsurge;
     player_talent_t durability_of_nature;
-    player_talent_t early_blooming;
     player_talent_t dryads_dance;
+    player_talent_t early_blooming;
     player_talent_t early_spring;
     player_talent_t emerald_overflow;
     player_talent_t expansiveness;
@@ -1451,11 +1411,7 @@ struct druid_t final : public parse_player_effects_t
   stat_e convert_hybrid_stat( stat_e s ) const override;
   double resource_regen_per_second( resource_e ) const override;
   double resource_gain( resource_e, double, gain_t*, action_t* a = nullptr ) override;
-  void launch_dream_sparks( player_t* main, int n );
-  void consume_dream_torrent( player_t* main );
-  bool twin_claw_roll();
   double resource_loss( resource_e, double, gain_t* = nullptr, action_t* = nullptr ) override;
-  void gain_void_slash();
   void assess_damage( school_e, result_amount_type, action_state_t* ) override;
   void recalculate_resource_max( resource_e, gain_t* source = nullptr ) override;
   void create_options() override;
@@ -1766,49 +1722,45 @@ struct grove_guardian_t final : public treant_base_t
   }
 };
 
-// None Shall Harm the Wilds ================================================
+// None Shall Harm the Wilds Treant =========================================
 struct wilds_treant_t final : public treant_base_t
 {
-  struct treant_wrath_t final : public spell_t
+  struct wrath_t final : public spell_t
   {
-    treant_wrath_t( pet_t* p, druid_t* o ) : spell_t( "treants_wrath", p, p->find_spell( 1321781 ) )
+    wrath_t( pet_t* p, druid_t* o ) : spell_t( "wrath", p, p->find_spell( 1321781 ) )
     {
+      name_str_reporting = "treant_wrath";
+
       spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
-      may_crit = true;
 
       if ( o->talent.power_of_nature.ok() )
       {
-        double mul = 1.0 + o->talent.power_of_nature->effectN( 1 ).percent();
+        spell_power_mod.direct *= 1.0 + o->talent.power_of_nature->effectN( 1 ).percent();
 
-        // the 40% is only on the main hit
-        base_multiplier *= mul;
         aoe = -1;
-        base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / data().effectN( 1 ).sp_coeff() / mul;
+        base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
         full_amount_targets = 1;
         reduced_aoe_targets = data().effectN( 3 ).base_value();
       }
     }
 
-    // acts in steps of 0.8 sec: one cast per step only when haste brings the 1.5 sec cast below that
+    // 2026-12-28 -- Currently it appears to only act every 800ms
     timespan_t execute_time() const override
     {
-      return base_execute_time * player->cache.spell_cast_speed() <= 0.8_s ? 0.8_s : 1.6_s;
+      return std::ceil( spell_t::execute_time() / 800_ms ) * 800_ms;
     }
   };
 
   wilds_treant_t( druid_t* p ) : treant_base_t( p )
   {
     owner_coeff.sp_from_sp = 1.0;
-    resource_regeneration = regen_type::DISABLED;
-    action_list_str = "treants_wrath";
-  }
 
-  resource_e primary_resource() const override { return RESOURCE_NONE; }
+    action_list_str = "wrath";
+  }
 
   action_t* create_action( std::string_view n, std::string_view opt ) override
   {
-    if ( n == "treants_wrath" )
-      return new treant_wrath_t( this, o() );
+    if ( n == "wrath" ) return new wrath_t( this, o() );
 
     return treant_base_t::create_action( n, opt );
   }
@@ -2804,6 +2756,7 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
   gain_t* clearcasting_gain = nullptr;
   gain_t* energy_refund_gain;
   double bleed_mul = 0.0;
+  bool is_bleed = false;
   bool snapshot_tigers_fury = false;
 
   cat_attack_t( std::string_view n, druid_t* p, const spell_data_t* s = spell_data_t::nil(), flag_e f = flag_e::NONE )
@@ -2825,6 +2778,9 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
       }
 
       snapshot_tigers_fury = parse_tigers_fury();
+
+      is_bleed = data().mechanic() == MECHANIC_BLEED ||
+                 range::any_of( data().effects(), []( const auto& e ) { return e.mechanic() == MECHANIC_BLEED; } );
     }
   }
 
@@ -2948,6 +2904,16 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
     }
   }
 
+  // triggers on the direct damage of bleeds as well
+  void trigger_void_shrouded_claws( const action_state_t* s )
+  {
+    if ( is_bleed && s->result_amount > 0 && p()->buff.void_shrouded_claws->check() )
+    {
+      p()->active.void_shrouded_claws->base_dd_min = s->result_amount;
+      p()->active.void_shrouded_claws->execute_on_target( s->target );
+    }
+  }
+
   void execute() override
   {
     base_t::execute();
@@ -2966,8 +2932,7 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
   {
     base_t::impact( s );
 
-    if ( id == 1822 )
-      trigger_void_shrouded_claws( s );
+    trigger_void_shrouded_claws( s );
 
     if ( snapshot_tracker && s->result_amount > 0 )
       snapshot_tracker->count_direct<SNAPSHOT_TRACKER>( cast_state( s )->snapshots );
@@ -2984,31 +2949,6 @@ struct cat_attack_t : public druid_attack_t<melee_attack_t>
     }
 
     base_t::trigger_dot( s );
-  }
-
-  // mid3 4pc: bleeds deal part of their damage again as Shadow
-  void trigger_void_shrouded_claws( const action_state_t* s )
-  {
-    auto claws = p()->active.void_shrouded_claws;
-    if ( !claws || s->result_amount <= 0 || !p()->buff.void_shrouded_claws->up() )
-      return;
-
-    switch ( id )
-    {
-      case 1079:     // Rip
-      case 1822:     // Rake
-      case 155722:   // Rake (bleed)
-      case 391356:   // Tear
-      case 439531:   // Bloodseeker Vines
-      case 441812:   // Dreadful Wound
-      case 1244079:  // Frantic Frenzy
-      case 1271863:  // Unseen Slash
-        claws->base_dd_min = claws->base_dd_max =
-            s->result_amount * p()->buff.void_shrouded_claws->data().effectN( 1 ).percent();
-        claws->execute_on_target( s->target );
-        break;
-      default: break;
-    }
   }
 
   void tick( dot_t* d ) override
@@ -4833,9 +4773,6 @@ struct rake_t final : public use_fluid_form_t<CAT_FORM, trigger_call_of_the_elde
 
     if ( s->chain_target == 0 && s->result == RESULT_CRIT )
       crit_main_target = true;
-
-    if ( s->chain_target == 0 && result_is_hit( s->result ) && p()->active.twin_claw && p()->twin_claw_roll() )
-      p()->active.twin_claw->execute_on_target( s->target );
   }
 };
 
@@ -5034,58 +4971,54 @@ struct shred_t final : public trigger_panthers_guile_t<
   }
 };
 
-// Void Slash (mid3 2pc) =====================================================
-struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
-                                   trigger_wildpower_surge_t<DRUID_FERAL,
-                                   cp_generator_t>>
-{
-  struct void_slash_shadow_t final : public cat_attack_t
-  {
-    void_slash_shadow_t( druid_t* p ) : cat_attack_t( "void_slash_shadow", p, p->find_spell( 1326790 ) )
-    {
-      background = dual = proc = true;
-      aoe = -1;
-      split_aoe_damage = true;
-    }
-  };
-
-  action_t* shadow;
-
-  void_slash_t( druid_t* p ) : base_t( "void_slash", p, p->find_spell( 1326642 ) )
-  {
-    aoe = -1;
-    reduced_aoe_targets = data().effectN( 4 ).base_value();
-
-    // seen in game: no bonus from merciless claws against bleeding targets, although the tooltip has it
-    shadow = p->get_secondary_action<void_slash_shadow_t>( "void_slash_shadow" );
-    add_child( shadow );
-  }
-
-  bool ready() override
-  {
-    return p()->buff.void_slash->check() && base_t::ready();
-  }
-
-  void execute() override
-  {
-    base_t::execute();
-
-    p()->buff.void_slash->decrement();
-    shadow->execute_on_target( target );
-  }
-};
-
 // Swipe (Cat) ====================================================================
 struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
                                   trigger_wildpower_surge_t<DRUID_FERAL,
                                   cp_generator_t>>
 {
+  struct void_slash_t final : public trigger_claw_rampage_t<DRUID_FERAL,
+                                     trigger_wildpower_surge_t<DRUID_FERAL,
+                                     cp_generator_t>>
+  {
+    struct void_slash_shadow_t final : public cat_attack_t
+    {
+      void_slash_shadow_t( druid_t* p ) : cat_attack_t( "void_slash_shadow", p, p->find_spell( 1326790 ) )
+      {
+        background = dual = proc = true;
+        aoe = -1;
+        split_aoe_damage = true;
+      }
+    };
+
+    action_t* shadow;
+
+    // does not benefit from merciless claws in-game, despite the tooltip
+    void_slash_t( druid_t* p ) : base_t( "void_slash", p, p->find_spell( 1326642 ) )
+    {
+      aoe = -1;
+      reduced_aoe_targets = data().effectN( 4 ).base_value();
+
+      shadow = p->get_secondary_action<void_slash_shadow_t>( "void_slash_shadow" );
+      add_child( shadow );
+    }
+
+    void execute() override
+    {
+      base_t::execute();
+
+      shadow->execute_on_target( target );
+    }
+  };
+
   void_slash_t* void_slash = nullptr;
 
   DRUID_ABILITY( swipe_cat_t, base_t, "swipe_cat", p->apply_override( p->talent.swipe, p->spec.cat_form_override ) )
   {
     if ( !p->buff.void_slash->is_fallback )
+    {
       void_slash = p->get_secondary_action<void_slash_t, false>( "void_slash" );
+      add_child( void_slash );
+    }
 
     aoe = -1;
     reduced_aoe_targets = data().effectN( 4 ).base_value();
@@ -5099,13 +5032,9 @@ struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
       name_str_reporting = "Cat";
   }
 
-  bool ready() override
+  double cost() const override
   {
-    // becomes Void Slash while there is a charge
-    if ( void_slash && p()->buff.void_slash->check() )
-      return void_slash->ready();
-
-    return base_t::ready();
+    return void_slash && p()->buff.void_slash->check() ? void_slash->cost() : base_t::cost();
   }
 
   void execute() override
@@ -5113,6 +5042,7 @@ struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
     if ( void_slash && p()->buff.void_slash->check() )
     {
       void_slash->execute_on_target( target );
+      p()->buff.void_slash->decrement();
       return;
     }
 
@@ -5120,7 +5050,7 @@ struct swipe_cat_t final : public trigger_claw_rampage_t<DRUID_FERAL,
   }
 };
 
-// Void-Shrouded Claws (mid3 4pc) ============================================
+// Void-Shrouded Claws ======================================================
 struct void_shrouded_claws_t final : public druid_residual_action_t<cat_attack_t>
 {
   void_shrouded_claws_t( druid_t* p ) : base_t( "void_shrouded_claws", p, p->find_spell( 1327029 ) )
@@ -5128,6 +5058,7 @@ struct void_shrouded_claws_t final : public druid_residual_action_t<cat_attack_t
     background = true;
     may_crit = false;
     snapshot_flags = update_flags = 0;
+    residual_mul = p->buff.void_shrouded_claws->data().effectN( 1 ).percent();
   }
 };
 
@@ -5161,7 +5092,10 @@ struct tigers_fury_t final : public cat_attack_t
     p()->buff.stalking_predator->trigger();
 
     if ( p()->sets->has_set_bonus( DRUID_FERAL, MID3, B4 ) )
-      p()->gain_void_slash();
+    {
+      p()->buff.void_slash->trigger();
+      p()->buff.void_shrouded_claws->extend_duration_or_trigger();
+    }
   }
 };
 
@@ -7177,14 +7111,19 @@ protected:
   using base_t = ap_spender_t;
   buff_t* weaver_buff = nullptr;
   double mid1_4pc_chance;
+  timespan_t overflow_add;
+  timespan_t overflow_max;
 
 public:
   timespan_t hail_dur = 0_ms;
 
   ap_spender_t( std::string_view n, druid_t* p, const spell_data_t* s, flag_e f )
-    : druid_spell_t( n, p, s, f ), mid1_4pc_chance( p->sets->set( DRUID_BALANCE, MID1, B4 )->effectN( 2 ).percent() )
+    : druid_spell_t( n, p, s, f ),
+      mid1_4pc_chance( p->sets->set( DRUID_BALANCE, MID1, B4 )->effectN( 2 ).percent() ),
+      overflow_add( p->talent.emerald_overflow->effectN( 1 ).time_value() ),
+      overflow_max( p->talent.emerald_overflow->effectN( 2 ).time_value() )
   {
-    if ( p->talent.hail_of_stars.ok() )
+    if ( p->talent.hail_of_stars.ok() && !has_flag( flag_e::TORRENT ) )
     {
       if ( is_free() )
         hail_dur = HAIL_OF_STARS_FREE_DURATION;
@@ -7217,21 +7156,20 @@ public:
     if ( p()->buff.eclipse_solar->check() )
       debug_cast<buffs::eclipse_solar_t*>( p()->buff.eclipse_solar )->trigger_harmony();
 
-    // free casts do not draw
-    if ( p()->active.voidfire && last_resource_cost > 0 && p()->voidfire_deck.draw( rng(), last_resource_cost ) )
+    if ( p()->rngs.voidfire && p()->rngs.voidfire->trigger( execute_state ) )
       p()->active.voidfire->execute_on_target( target );
-
-    if ( p()->buff.emerald_overflow->check() && p()->emerald_overflow_extension < 6_s )
+    if ( p()->emerald_overflow_extension < overflow_max && p()->buff.emerald_overflow->check() )
     {
-      p()->emerald_overflow_extension += 2_s;
-      p()->buff.emerald_overflow->extend_duration( 2_s );
+      p()->emerald_overflow_extension += overflow_add;
+      p()->buff.emerald_overflow->extend_duration( overflow_add );
     }
 
+    if ( p()->rngs.dreamsurge && p()->rngs.dreamsurge->trigger( execute_state ) )
+      p()->buff.dreamsurge->trigger();
+
+    // does not consume free cast buffs
     if ( has_flag( flag_e::TORRENT ) )
       return;
-
-    if ( p()->active.dreamsurge && last_resource_cost > 0 && p()->dreamsurge_deck.draw( rng(), last_resource_cost ) )
-      make_event( *sim, 250_ms, [ this ] { p()->buff.dreamsurge->trigger(); } );
 
     if ( !weaver_buff->consume( this ) )
       if ( !p()->buff.touch_the_cosmos->consume( this ) )
@@ -7398,9 +7336,6 @@ public:
   {
     druid_spell_t::impact( s );
 
-    if ( s->chain_target == 0 && !is_free() )
-      p()->consume_dream_torrent( s->target );
-
     if ( cast_state( s )->dream_burst )
       p()->active.dream_burst->execute_on_target( s->target );
   }
@@ -7561,26 +7496,28 @@ struct dream_burst_t final : public druid_spell_t
   }
 };
 
-// Voidfire (Balance MID3) ==================================================
+// Voidfire =================================================================
 struct voidfire_t final : public druid_spell_t
 {
-  timespan_t cdr = 0_ms;
-  double ap = 0.0;
+  timespan_t eclipse_cdr;
 
-  voidfire_t( druid_t* p ) : druid_spell_t( "voidfire", p, p->find_spell( 1325798 ) )
+  voidfire_t( druid_t* p )
+    : druid_spell_t( "voidfire", p, p->find_spell( 1325798 ) ),
+      eclipse_cdr( p->sets->set( DRUID_BALANCE, MID3, B4 )->effectN( 2 ).time_value() )
   {
     background = proc = true;
-    allow_class_ability_procs = false;  // seen in game: its crits never feed Astral Smolder
+    allow_class_ability_procs = false;  // does not trigger astral smolder
     aoe = -1;
     spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
-    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / data().effectN( 1 ).sp_coeff();
+    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
     full_amount_targets = 1;
     reduced_aoe_targets = data().effectN( 3 ).base_value();
 
-    if ( auto b4 = p->sets->set( DRUID_BALANCE, MID3, B4 ); b4->ok() )
+    if ( p->sets->has_set_bonus( DRUID_BALANCE, MID3, B4 ) )
     {
-      cdr = timespan_t::from_millis( b4->effectN( 2 ).base_value() );
-      ap = p->find_spell( 1326000 )->effectN( 1 ).resource( RESOURCE_ASTRAL_POWER );
+      energize_type = action_energize::ON_CAST;
+      energize_resource = RESOURCE_ASTRAL_POWER;
+      energize_amount = p->find_spell( 1326000 )->effectN( 1 ).resource( RESOURCE_ASTRAL_POWER );
     }
   }
 
@@ -7588,11 +7525,7 @@ struct voidfire_t final : public druid_spell_t
   {
     druid_spell_t::execute();
 
-    if ( ap > 0 )
-    {
-      p()->resource_gain( RESOURCE_ASTRAL_POWER, ap, p()->get_gain( "Voidfire" ), this );
-      p()->cooldown.eclipse->adjust( cdr );
-    }
+    p()->cooldown.eclipse->adjust( eclipse_cdr );
   }
 };
 
@@ -8086,14 +8019,6 @@ struct full_moon_t final : public trigger_atmospheric_exposure_t<moon_base_t>
     }
   }
 
-  void impact( action_state_t* s ) override
-  {
-    base_t::impact( s );
-
-    if ( s->chain_target == 0 && !is_free() )
-      p()->consume_dream_torrent( s->target );
-  }
-
   bool check_stage() const override
   {
     return p()->moon_stage >= stage;
@@ -8365,9 +8290,6 @@ struct moonfire_t final : public druid_spell_t
     damage->target = state->target = target;
     damage->snapshot_state( state, result_amount_type::DMG_DIRECT );
     damage->schedule_execute( state );
-
-    if ( !is_free() )
-      p()->consume_dream_torrent( target );
 
     // 2nd moonfire executes first for normal moonfire, but 2nd for galactic guardian
     if ( twin && has_flag( flag_e::GALACTIC ) )
@@ -9022,65 +8944,33 @@ struct dream_spark_t final : public druid_spell_t
 {
   dream_spark_t( druid_t* p ) : druid_spell_t( "dream_spark", p, p->find_spell( 1320425 ) )
   {
-    // in game both Eclipses and the Mastery count for it, although neither lists the spell
+    background = proc = true;
+    aoe = -1;
+    spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
+    full_amount_targets = 1;
+    reduced_aoe_targets = data().effectN( 3 ).base_value();
+
+    // not on the effect whitelists, but all apply in-game
     force_effect( p->buff.eclipse_lunar, 1, USE_CURRENT );
     force_effect( p->buff.eclipse_solar, 1, USE_CURRENT );
     force_effect( p->mastery.astral_invocation, 1 );
     force_effect( p->mastery.astral_invocation, 3 );
-
-    background = proc = true;
-    aoe = -1;
-    spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
-    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / data().effectN( 1 ).sp_coeff();
-    full_amount_targets = 1;
-    reduced_aoe_targets = data().effectN( 3 ).base_value();
-  }
-};
-
-// Dreamsurge ===============================================================
-struct dreamsurge_t final : public ap_spender_t
-{
-  int sparks;
-
-  dreamsurge_t( druid_t* p )
-    : ap_spender_t( "dreamsurge", p, p->find_spell( 1320129 ), flag_e::NONE ),
-      sparks( as<int>( p->find_spell( 1320187 )->effectN( 1 ).base_value() ) )
-  {
-    background = true;
-    form_mask |= CASTER_FORM;
-    weaver_buff = p->buff.starweaver_starsurge;
-
-    if ( p->talent.power_of_the_dream.ok() )
-      sparks += as<int>( p->talent.power_of_the_dream->effectN( 2 ).base_value() );
   }
 
-  void execute() override
+  // sparks are spread over the enemies around the main target and never hit it directly
+  void launch( player_t* main, int count )
   {
-    p()->buff.dreamsurge->expire();
+    auto tl = target_list();
+    range::erase_remove( tl, main );
 
-    ap_spender_t::execute();
+    if ( tl.empty() )
+      return;
 
-    // unlike starsurge it does not trigger starweaver
-    p()->emerald_overflow_extension = 0_ms;
-    p()->buff.emerald_overflow->trigger();
+    rng().shuffle( tl.begin(), tl.end() );
 
-    p()->launch_dream_sparks( target, sparks );
-
-    if ( p()->active.dream_torrent )
-    {
-      p()->active.dream_torrent->execute_on_target( target );
-      p()->buff.dream_torrent->trigger( 3 );
-    }
-  }
-
-  void impact( action_state_t* s ) override
-  {
-    ap_spender_t::impact( s );
-
-    if ( p()->talent.stellar_amplification.ok() )
-      td( s->target )->debuff.stellar_amplification->trigger( this );
-
-    p()->consume_dream_torrent( s->target );
+    for ( int i = 0; i < count; i++ )
+      execute_on_target( tl[ i % tl.size() ] );
   }
 };
 
@@ -9140,6 +9030,56 @@ struct starsurge_cascade_t final : public druid_spell_t
 
 struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t>
 {
+  struct dreamsurge_t final : public ap_spender_t
+  {
+    dream_spark_t* spark;
+    action_t* starfall = nullptr;
+    int num_sparks;
+    int num_torrent;
+
+    dreamsurge_t( druid_t* p )
+      : ap_spender_t( "dreamsurge", p, p->find_spell( 1320129 ), flag_e::NONE ),
+        spark( p->get_secondary_action<dream_spark_t>( "dream_spark" ) ),
+        num_sparks( as<int>( p->find_spell( 1320187 )->effectN( 1 ).base_value() +
+                             p->talent.power_of_the_dream->effectN( 2 ).base_value() ) ),
+        num_torrent( as<int>( p->talent.dream_torrent->effectN( 3 ).base_value() ) )
+    {
+      weaver_buff = p->buff.starweaver_starsurge;
+      add_child( spark );
+
+      if ( p->talent.dream_torrent.ok() )
+      {
+        starfall = p->get_secondary_action<starfall_t>( "starfall_torrent", flag_e::TORRENT );
+        starfall->background = true;
+        add_child( starfall );
+      }
+    }
+
+    void execute() override
+    {
+      ap_spender_t::execute();
+
+      p()->emerald_overflow_extension = 0_ms;
+      p()->buff.emerald_overflow->trigger();
+
+      spark->launch( target, num_sparks );
+
+      if ( starfall )
+      {
+        starfall->execute_on_target( target );
+        p()->buff.dream_torrent->trigger( num_torrent );
+      }
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      ap_spender_t::impact( s );
+
+      if ( p()->talent.stellar_amplification.ok() )
+        td( s->target )->debuff.stellar_amplification->trigger( this );
+    }
+  };
+
   struct goldrinns_fang_t final : public druid_spell_t
   {
     goldrinns_fang_t( druid_t* p, std::string_view n, flag_e f )
@@ -9150,12 +9090,19 @@ struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t
     }
   };
 
+  action_t* dreamsurge = nullptr;
   action_t* goldrinn = nullptr;
   bool moonkin_form_in_precombat = false;
 
   DRUID_ABILITY( starsurge_t, base_t, "starsurge", p->talent.starsurge )
   {
     form_mask |= CASTER_FORM; // spec version can be cast with no form despite spell data form mask
+
+    if ( !is_free() && !p->buff.dreamsurge->is_fallback )
+    {
+      dreamsurge = p->get_secondary_action<dreamsurge_t, false>( "dreamsurge" );
+      add_child( dreamsurge );
+    }
 
     if ( p->talent.power_of_goldrinn.ok() )
     {
@@ -9214,9 +9161,9 @@ struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t
 
   void execute() override
   {
-    if ( p()->active.dreamsurge && p()->buff.dreamsurge->check() && has_flag( flag_e::FOREGROUND ) && !is_precombat )
+    if ( dreamsurge && p()->buff.dreamsurge->consume( this ) )
     {
-      p()->active.dreamsurge->execute_on_target( target );
+      dreamsurge->execute_on_target( target );
       return;
     }
 
@@ -9231,9 +9178,6 @@ struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t
   void impact( action_state_t* s ) override
   {
     base_t::impact( s );
-
-    if ( has_flag( flag_e::FOREGROUND ) )
-      p()->consume_dream_torrent( s->target );
 
     if ( p()->talent.stellar_amplification.ok() )
       td( s->target )->debuff.stellar_amplification->trigger( this );
@@ -9291,8 +9235,6 @@ struct sunfire_t final : public druid_spell_t
   void execute() override
   {
     druid_spell_t::execute();
-
-    p()->consume_dream_torrent( target );
 
     // as we use a single secondary action for all instances of sunfire invalidate the damage action cache whenever it
     // doesn't match the current proxy action target.
@@ -10756,7 +10698,6 @@ action_t* druid_t::create_action( std::string_view name, std::string_view opt )
   else if ( name == "sunfire"                       ) a =                      new sunfire_t( this );
   else if ( name == "swipe"                         ) a =                  new swipe_proxy_t( this );
   else if ( name == "swipe_bear"                    ) a =                   new swipe_bear_t( this );
-  else if ( name == "void_slash"                    ) return               new void_slash_t( this );
   else if ( name == "swipe_cat"                     ) a =                    new swipe_cat_t( this );
   else if ( name == "thrash"                        ) a =                       new thrash_t( this );
   else if ( name == "wild_charge"                   ) a =                  new wild_charge_t( this );
@@ -11153,13 +11094,13 @@ void druid_t::init_spells()
   talent.dreamsurge                     = HT( "Dreamsurge" );
   talent.durability_of_nature           = HT( "Durability of Nature" );  // TODO: NYI
   talent.dryads_dance                   = HT( "Dryad's Dance" );
+  talent.early_blooming                 = HT( "Early Blooming" );
   talent.early_spring                   = HT( "Early Spring" );
   talent.emerald_overflow               = HT( "Emerald Overflow" );
   talent.expansiveness                  = HT( "Expansiveness" );
   talent.groves_inspiration             = HT( "Grove's Inspiration" );
   talent.harmony_of_the_grove           = HT( "Harmony of the Grove" );
   talent.potent_enchantments            = HT( "Potent Enchantments" );
-  talent.early_blooming                 = HT( "Early Blooming" );
   talent.none_shall_harm_the_wilds      = HT( "None Shall Harm the Wilds" );
   talent.power_of_nature                = HT( "Power of Nature" );  // TODO: grove guardian buff NYI
   talent.power_of_the_dream             = HT( "Power of the Dream" );
@@ -11806,13 +11747,14 @@ void druid_t::create_buffs()
       ->set_chance( find_trigger( talent.frantic_momentum ).percent() )
       ->set_trigger_spell( talent.frantic_momentum );
 
-  buff.void_slash = make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B2 ), this, "void_slash", find_spell( 1326639 ) );
-
-  buff.void_shrouded_claws =
-      make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ), this, "void_shrouded_claws", find_spell( 1326978 ) );
-
   buff.halazzis_fury =
     make_fallback( sets->has_set_bonus( DRUID_FERAL, MID2, B2 ), this, "halazzis_fury", find_spell( 1301600 ) );
+
+  buff.void_shrouded_claws =
+    make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ), this, "void_shrouded_claws", find_spell( 1326978 ) );
+
+  buff.void_slash =
+    make_fallback( sets->has_set_bonus( DRUID_FERAL, MID3, B2 ), this, "void_slash", find_spell( 1326639 ) );
 
   buff.hunger_for_battle =
     make_fallback( talent.hunger_for_battle.ok(), this, "hunger_for_battle", find_spell( 1244553 ) );
@@ -12152,17 +12094,12 @@ void druid_t::create_buffs()
   buff.dream_burst = make_fallback( talent.dream_surge.ok(), this, "dream_burst", find_spell( 433832 ) )
     ->set_consume_all_stacks( false );
 
-  buff.dream_torrent = make_fallback( talent.dream_torrent.ok(), this, "dream_torrent", find_spell( 1321968 ) )
-    ->set_cooldown( 0_ms );
+  buff.dream_torrent = make_fallback( talent.dream_torrent.ok(), this, "dream_torrent", find_spell( 1321968 ) );
 
   buff.dreamsurge = make_fallback( talent.dreamsurge.ok(), this, "dreamsurge", find_spell( 1320128 ) );
 
   buff.emerald_overflow =
-    make_fallback( talent.emerald_overflow.ok(), this, "emerald_overflow", find_spell( 1322030 ) )
-      ->set_cooldown( 0_ms );
-
-  if ( talent.none_shall_harm_the_wilds.ok() )
-    pets.wilds_treant.set_default_duration( find_spell( 1321787 )->duration() + 1_ms );
+    make_fallback( talent.emerald_overflow.ok(), this, "emerald_overflow", find_spell( 1322030 ) );
 
   buff.harmony_of_the_grove = make_fallback( talent.harmony_of_the_grove.ok(),
     this, "harmony_of_the_grove", find_spell( specialization() == DRUID_RESTORATION ? 428737 : 428735 ) )
@@ -12428,15 +12365,18 @@ void druid_t::create_actions()
   if ( sets->has_set_bonus( DRUID_BALANCE, MID1, B4 ) )
     active.shooting_stars_mid1 = get_secondary_action<shooting_stars_mid1_t>( "shooting_stars_exploding" );
 
-  // Feral
-  if ( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ) )
-    active.void_shrouded_claws = get_secondary_action<void_shrouded_claws_t>( "void_shrouded_claws" );
+  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
+    active.voidfire = get_secondary_action<voidfire_t>( "voidfire" );
 
+  // Feral
   if ( talent.unseen_predator_1.ok() )
   {
     active.unseen_slash = get_secondary_action<unseen_slash_t>( "unseen_slash" );
     active.unseen_swipe = get_secondary_action<unseen_swipe_t>( "unseen_swipe" );
   }
+
+  if ( sets->has_set_bonus( DRUID_FERAL, MID3, B4 ) )
+    active.void_shrouded_claws = get_secondary_action<void_shrouded_claws_t>( "void_shrouded_claws" );
 
   // Guardian
   if ( talent.after_the_wildfire.ok() )
@@ -12556,21 +12496,6 @@ void druid_t::create_actions()
     active.bursting_growth = burst;
   }
 
-  if ( talent.dreamsurge.ok() && specialization() == DRUID_BALANCE )
-  {
-    active.dream_spark = get_secondary_action<dream_spark_t>( "dream_spark" );
-    active.dreamsurge = get_secondary_action<dreamsurge_t>( "dreamsurge" );
-    active.dreamsurge->add_child( active.dream_spark );
-
-    if ( talent.dream_torrent.ok() )
-    {
-      active.dream_torrent =
-        get_secondary_action<starfall_t>( "starfall_torrent", find_spell( 191034 ), flag_e::TORRENT );
-      active.dream_torrent->background = active.dream_torrent->proc = true;
-      active.dreamsurge->add_child( active.dream_torrent );
-    }
-  }
-
   if ( talent.dream_surge.ok() && talent.force_of_nature.ok() )
     active.dream_burst = get_secondary_action<dream_burst_t>( "dream_burst" );
 
@@ -12609,9 +12534,6 @@ void druid_t::create_actions()
     mf->name_str_reporting = "moonfire";
     active.treants_of_the_moon_mf = mf;
   }
-
-  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
-    active.voidfire = get_secondary_action<voidfire_t>( "voidfire" );
 
   if ( talent.star_cascade.ok() )
     active.star_cascade = get_secondary_action<starsurge_cascade_t>( "starsurge_cascade" );
@@ -12985,6 +12907,45 @@ struct thriving_growth_rng_t : public proc_rng_t
   }
 };
 
+// Shuffled by amount of resource spent instead of by attempt, with at most one success per cast.
+struct resource_deck_rng_t final : public proc_rng_t
+{
+  static constexpr rng_type_e rng_type = RNG_CUSTOM;
+
+  int successes;
+  double size;
+  int successes_left = 0;
+  double size_left = 0.0;
+
+  resource_deck_rng_t( std::string_view n, player_t* p, int successes_, double size_ )
+    : proc_rng_t( rng_type, n, p ), successes( successes_ ), size( size_ )
+  {}
+
+  void reset( reset_type_e ) override
+  {
+    successes_left = successes;
+    size_left = size;
+  }
+
+  int trigger( action_state_t* s ) override
+  {
+    auto cost = s->action->last_resource_cost;
+    auto result = player->rng().roll( cost * successes_left / size_left );
+
+    successes_left -= result;
+    size_left -= cost;
+
+    // remaining cost carries over into the next deck
+    if ( size_left <= 0 )
+    {
+      successes_left = successes;
+      size_left += size;
+    }
+
+    return result;
+  }
+};
+
 // druid_t::init_rng ========================================================
 void druid_t::init_rng()
 {
@@ -13024,6 +12985,20 @@ void druid_t::init_rng()
   {
     rngs.bloodseeker_vines = get_rng<thriving_growth_rng_t>( "bloodseeker_vines" );
     // rngs.symbiotic_blooms = get_rng<thriving_growth_rng_t>( "symbiotic_blooms" );  // NYI
+  }
+
+  // 2026-12-28 -- Currently it appears to proc 20 times per 1120 astral power spent
+  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
+    rngs.voidfire = get_rng<resource_deck_rng_t>( "voidfire", 20, 1120.0 );
+  // 2026-12-28 -- Currently it appears to proc 3 times per 450 astral power spent
+  if ( talent.dreamsurge.ok() )
+    rngs.dreamsurge = get_rng<resource_deck_rng_t>( "dreamsurge", 3, 450.0 );
+  if ( talent.none_shall_harm_the_wilds.ok() )
+  {
+    // 2027-01-01 -- Currently it appears each point of astral power has a nominal 1.25% chance
+    rngs.wilds_treant = get_accumulated_rng( "wilds_treant", prd::find_constant( 0.0125 ) );
+
+    pets.wilds_treant.set_default_duration( find_spell( 1321787 )->duration() + 1_ms );
   }
 }
 
@@ -13157,6 +13132,49 @@ void druid_t::init_special_effects()
 
     auto cb = new dbc_proc_callback_t( this, *driver );
     cb->activate_with_buff( buff.moonkin_form );
+  }
+
+  if ( talent.dream_torrent.ok() )
+  {
+    const auto driver = new special_effect_t( this );
+    driver->name_str = buff.dream_torrent->name();
+    driver->spell_id = buff.dream_torrent->data().id();
+    special_effects.push_back( driver );
+
+    auto _spark = get_secondary_action<spells::dream_spark_t>( "dream_spark" );
+    auto _min = as<int>( talent.dream_torrent->effectN( 1 ).base_value() );
+    auto _max = as<int>( talent.dream_torrent->effectN( 2 ).base_value() );
+
+    // only consumed by these spells in-game, regardless of proc attributes
+    callbacks.register_callback_trigger_function(
+      driver->spell_id, trigger_type::CONDITION, []( auto, const proc_data_t& data, auto, auto, auto ) {
+        switch ( data->id() )
+        {
+          case 78674:    // starsurge
+          case 164812:   // moonfire
+          case 164815:   // sunfire
+          case 190984:   // wrath
+          case 194153:   // starfire
+          case 211545:   // fury of elune
+          case 274281:   // new moon
+          case 274282:   // half moon
+          case 274283:   // full moon
+          case 394111:   // sundered firmament
+          case 1320129:  // dreamsurge
+            return true;
+          default:
+            return false;
+        }
+      } );
+
+    callbacks.register_callback_execute_function(
+      driver->spell_id, [ this, _spark, _min, _max ]( auto, auto, player_t* t, auto ) {
+        buff.dream_torrent->decrement();
+        _spark->launch( t, rng().range( _min, _max + 1 ) );
+      } );
+
+    auto cb = new dbc_proc_callback_t( this, *driver );
+    cb->activate_with_buff( buff.dream_torrent );
   }
 
   // Feral
@@ -13484,14 +13502,16 @@ void druid_t::init_special_effects()
     driver->proc_flags_ = PF_MELEE_ABILITY;  // only melee abilities trigger
     driver->set_can_only_proc_from_class_abilities( true );
 
+    accumulated_rng_t* claw_rng = nullptr;
+
     if ( specialization() == DRUID_FERAL )
     {
       auto claw = get_secondary_action<cat_attack_t>( "twin_claw", this, find_spell( 1271636 ) );
       claw->background = claw->proc = true;
       claw->form_mask = 0;
       driver->execute_action = claw;
-      driver->proc_chance_ = 1.0;  // see twin_claw_roll()
-      active.twin_claw = claw;
+      driver->proc_chance_ = 1.0;  // rolled via claw_rng
+      claw_rng = get_accumulated_rng( "twin_claw", prd::find_constant( talent.twin_claw->effectN( 1 ).percent() ) );
     }
     else
     {
@@ -13508,11 +13528,12 @@ void druid_t::init_special_effects()
 
     callbacks.register_callback_trigger_function(
       driver->spell_id, trigger_type::CONDITION,
-      [ this, _form ]( auto, const proc_data_t& data, auto, const action_state_t* s, auto ) {
-        // raze can trigger despite being aoe
+      [ this, _form, claw_rng ]( auto, const proc_data_t& data, auto, const action_state_t* s, auto ) {
+        // raze & rake can trigger despite being aoe
         return form == _form && s->result_amount &&
-               ( data->id() == talent.raze->id() || s->action->aoe == 0 || s->action->aoe == 1 ) &&
-               ( specialization() != DRUID_FERAL || twin_claw_roll() );
+               ( data->id() == talent.raze->id() || data->id() == talent.rake->id() || s->action->aoe == 0 ||
+                 s->action->aoe == 1 ) &&
+               ( !claw_rng || claw_rng->trigger() );
       } );
 
     struct twin_claw_cb_t final : public druid_cb_t
@@ -13521,9 +13542,10 @@ void druid_t::init_special_effects()
 
       void trigger( const proc_data_t& data, player_t* t, action_state_t* s, proc_trigger_type_e type ) override
       {
-        if ( s && s->chain_target > 0 && data->id() == p()->talent.raze->id() )
+        if ( s && s->chain_target > 0 &&
+             ( data->id() == p()->talent.raze->id() || data->id() == p()->talent.rake->id() ) )
         {
-          // The execute proc receives Raze's last AoE hit. Snapshot the cast target for Twin Claw.
+          // The execute proc receives the last AoE hit. Snapshot the cast target for Twin Claw.
           auto proc_state = s->action->get_state( s );
           proc_state->target = s->action->target;
           druid_cb_t::trigger( data, proc_state->target, proc_state, type );
@@ -13673,13 +13695,10 @@ void druid_t::reset()
   stellar_amplification_target = nullptr;
   moon_stage = static_cast<moon_stage_e>( options.initial_moon_stage );
   halazzis_fury_duration = 0_ms;
+  emerald_overflow_extension = 0_ms;
   void_slash_energy = 0.0;
   red_moon_target = nullptr;
-  wilds_treant_gained = 0.0;
   dark_shard_rage = 0.0;
-  voidfire_deck.reset();
-  dreamsurge_deck.reset();
-  emerald_overflow_extension = 0_ms;
   rampant_thorn_berserk_extension = 0_ms;
   dot_lists.moonfire.clear();
   dot_lists.sunfire.clear();
@@ -13734,48 +13753,37 @@ double druid_t::resource_regen_per_second( resource_e r ) const
   return reg;
 }
 
-void druid_t::gain_void_slash()
-{
-  buff.void_slash->trigger();
-  buff.void_shrouded_claws->extend_duration_or_trigger();
-}
-
 double druid_t::resource_loss( resource_e r, double amount, gain_t* g, action_t* a )
 {
-  double spent = player_t::resource_loss( r, amount, g, a );
+  auto actual = player_t::resource_loss( r, amount, g, a );
 
-  if ( r == RESOURCE_ENERGY && spent > 0 && sets->has_set_bonus( DRUID_FERAL, MID3, B2 ) )
+  if ( r == RESOURCE_ENERGY && !buff.void_slash->is_fallback )
   {
-    const double per_charge = sets->set( DRUID_FERAL, MID3, B2 )->effectN( 1 ).base_value();
+    auto threshold = sets->set( DRUID_FERAL, MID3, B2 )->effectN( 1 ).base_value();
 
-    for ( void_slash_energy += spent; void_slash_energy >= per_charge; void_slash_energy -= per_charge )
-      gain_void_slash();
+    void_slash_energy += actual;
+
+    while ( void_slash_energy >= threshold )
+    {
+      void_slash_energy -= threshold;
+      buff.void_slash->trigger();
+      buff.void_shrouded_claws->extend_duration_or_trigger();
+    }
   }
 
-  return spent;
-}
-
-bool druid_t::twin_claw_roll()
-{
-  return get_accumulated_rng( "twin_claw", prd::find_constant( talent.twin_claw->effectN( 1 ).percent() ) )->trigger();
+  return actual;
 }
 
 double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t* a )
 {
   auto actual = player_t::resource_gain( r, amount, g, a );
 
-  if ( r == RESOURCE_ASTRAL_POWER && specialization() == DRUID_BALANCE && talent.none_shall_harm_the_wilds.ok() && a &&
-       amount > 0 && !util::str_in_str_ci( a->name_str, "fury_of_elune" ) )
+  // astral power from buffs or actions that don't allow class ability procs is not counted
+  if ( r == RESOURCE_ASTRAL_POWER && rngs.wilds_treant && a && a->allow_class_ability_procs )
   {
-    // the chance grows with the astral power gained since the last one
-    double chance = amount * ( 0.0016 + 0.00018 * wilds_treant_gained );
-    wilds_treant_gained += amount;
-
-    if ( rng().roll( chance ) )
-    {
-      wilds_treant_gained = 0.0;
-      pets.wilds_treant.spawn( rng().roll( talent.early_blooming->effectN( 1 ).percent() ) ? 2 : 1 );
-    }
+    for ( int i = 0; i < as<int>( amount ); i++ )
+      if ( rngs.wilds_treant->trigger() )
+        pets.wilds_treant.spawn( rng().roll( talent.early_blooming->effectN( 1 ).percent() ) ? 2 : 1 );
   }
 
   if ( r == RESOURCE_COMBO_POINT )
@@ -13799,32 +13807,6 @@ double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t*
   }
 
   return actual;
-}
-
-// Dream Sparks only go to the enemies around the target
-void druid_t::launch_dream_sparks( player_t* main, int n )
-{
-  std::vector<player_t*> tl;
-  for ( auto t : active.dream_spark->target_list() )
-    if ( t != main )
-      tl.push_back( t );
-
-  if ( tl.empty() )
-    return;
-
-  rng().shuffle( tl.begin(), tl.end() );
-
-  for ( int i = 0; i < n; i++ )
-    active.dream_spark->execute_on_target( tl[ i % tl.size() ] );
-}
-
-void druid_t::consume_dream_torrent( player_t* main )
-{
-  if ( !buff.dream_torrent->check() )
-    return;
-
-  buff.dream_torrent->decrement();
-  launch_dream_sparks( main, rng().range( 1, 4 ) );
 }
 
 // druid_t::available =======================================================

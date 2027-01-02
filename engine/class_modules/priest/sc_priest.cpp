@@ -3658,8 +3658,12 @@ void priest_t::init_spells()
     deregister_passive_effect( talents.voidweaver.overwhelming_shadows->effectN( 2 ) );
 
   // Entropic Rift is currently in both Effect1 and Effect2. Ingame it seems to only apply once, in sim it is clearly
-  // applying twice. Deregistering the second effect for now.
-  deregister_passive_effect( talents.voidweaver.quickened_pulse->effectN( 2 ) );
+  // applying twice. Removing it from the first effect for now.
+  register_passive_affect_list( talents.voidweaver.quickened_pulse, affect_list_t( 1 ).remove_spell( 450193, 459314 ) );
+
+  // Shadow's reduction of the second effect does not work ingame, Entropic Rift keeps the full value
+  if ( bugs )
+    deregister_passive_effect( specs.shadow_priest->effectN( 26 ) );
 
   // Register passives
   parse_all_class_passives();
@@ -3726,15 +3730,6 @@ void priest_t::create_buffs()
 
   if ( talents.voidweaver.entropic_rift.ok() || talents.voidweaver.void_torrent.ok() )
   {
-    // BUG: Shadow Priest lowers Quickened Pulse from 20% to 13%. Ingame only Shadow Word: Pain follows, Entropic Rift
-    // keeps the talent's own value.
-    if ( bugs && specialization() == PRIEST_SHADOW && talents.voidweaver.quickened_pulse.ok() )
-    {
-      auto driver = dbc->spell( talents.voidweaver.entropic_rift_driver->id() );
-      auto talent = dbc->spell( talents.voidweaver.quickened_pulse->id() );
-      buffs.entropic_rift->set_period( driver->effectN( 1 ).period() * ( 1.0 + talent->effectN( 2 ).percent() ) );
-    }
-
     buffs.entropic_rift->set_refresh_behavior( buff_refresh_behavior::DURATION )
         ->set_tick_zero( false )
         ->set_tick_on_application( false )

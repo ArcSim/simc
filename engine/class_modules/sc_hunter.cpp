@@ -606,6 +606,8 @@ public:
   struct accumulated_rngs_t
   {
     accumulated_rng_t* dire_command;
+    accumulated_rng_t* lock_and_load;
+    accumulated_rng_t* sentinels_mark;
   } accumulated_rng;
 
   struct talents_t
@@ -759,7 +761,7 @@ public:
     spell_data_ptr_t quick_draw; //TODO implement move speed buff?
     spell_data_ptr_t avian_specialization;
     spell_data_ptr_t unbreakable_bond;
-    spell_data_ptr_t lock_and_load; // TODO how does its blp work
+    spell_data_ptr_t lock_and_load;
     spell_data_ptr_t lock_and_load_buff;
 
     spell_data_ptr_t surging_shots;
@@ -1101,7 +1103,7 @@ public:
     cooldowns.barbed_shot   = get_cooldown( "barbed_shot" );
     cooldowns.bestial_wrath = get_cooldown( "bestial_wrath" );
     cooldowns.dire_beast    = get_cooldown( "dire_beast" );
-    cooldowns.dire_summons  = get_cooldown( "dire_summons_icd" );
+    cooldowns.dire_summons  = get_cooldown( "dire_summons" );
     cooldowns.wild_thrash   = get_cooldown( "wild_thrash" );
 
     cooldowns.wildfire_bomb       = get_cooldown( "wildfire_bomb" );
@@ -1224,6 +1226,7 @@ public:
   void trigger_eagles_mark( player_t* target, bool sentinel, bool force = false );
   bool consume_howl_of_the_pack_leader( player_t* target );
   void trigger_howl_of_the_pack_leader();
+  void trigger_dire_summons( int effect );
   void trigger_natures_ally_3();
   void trigger_huntmasters_call();
   void spawn_dire_beast( timespan_t base_duration, bool force_hound = false );
@@ -2976,18 +2979,12 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
     target_filter_callback = secondary_targets_only();
   }
 
-  double composite_aoe_multiplier( const action_state_t* s ) const override
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
   {
-    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
+    hunter_pet_attack_t::snapshot_state( s, rt );
 
-    // The enemy hit by the original attack counts towards the limit, too
-    if ( s->n_targets + 1 > reduced_aoe_targets )
-    {
-      const double cap = sim->max_aoe_enemies;
-      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
-    }
-
-    return m;
+    // 2026-12-28: The primary target is not hit but counts towards the target limit.
+    s->n_targets++;
   }
 
   void init() override
@@ -3003,20 +3000,6 @@ struct beast_cleave_attack_t: public hunter_pet_attack_t<hunter_pet_t>
 
 struct kill_cleave_t: public hunter_pet_attack_t<hunter_pet_t>
 {
-  double composite_aoe_multiplier( const action_state_t* s ) const override
-  {
-    double m = hunter_pet_attack_t::composite_aoe_multiplier( s );
-
-    // The enemy hit by the original attack counts towards the limit, too
-    if ( s->n_targets + 1 > reduced_aoe_targets )
-    {
-      const double cap = sim->max_aoe_enemies;
-      m *= std::sqrt( std::max( reduced_aoe_targets, std::min( cap, as<double>( s->n_targets ) ) ) / std::min( cap, s->n_targets + 1.0 ) );
-    }
-
-    return m;
-  }
-
   kill_cleave_t( hunter_pet_t* p ) : hunter_pet_attack_t( "kill_cleave", p, p->find_spell( 389448 ) )
   {
     background = true;
@@ -3030,6 +3013,14 @@ struct kill_cleave_t: public hunter_pet_attack_t<hunter_pet_t>
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
     target_filter_callback = secondary_targets_only();
+  }
+
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    hunter_pet_attack_t::snapshot_state( s, rt );
+
+    // 2026-12-28: The primary target is not hit but counts towards the target limit.
+    s->n_targets++;
   }
 
   void init() override
@@ -3092,7 +3083,8 @@ struct main_pet_base_melee_t : public hunter_pet_melee_t<hunter_main_pet_base_t>
 
     trigger_beast_cleave( s, p()->hunter_pet_t::buffs.beast_cleave->default_value );
 
-    if ( o()->buffs.wyverns_cry->check() && p()->name_str != "natures_ally_pet" )
+    // 2026-12-28: The pet from Nature's Ally does not add stacks.
+    if ( o()->buffs.wyverns_cry->check() && p() != o()->pets.natures_ally_pet.active_pet() )
       o()->buffs.wyverns_cry->increment( 1, buff_t::DEFAULT_VALUE(), o()->buffs.wyverns_cry->remains() );
   }
 };
@@ -3185,19 +3177,14 @@ struct takedown_t : public hunter_pet_attack_t<hunter_main_pet_t>
   {
     background = true;
 
-    // The energize only happens if the damage has not reached its target limit, see execute()
-    energize_type = action_energize::NONE;
-
     // Another 20% in game, cause not known
     base_dd_multiplier *= 1.2;
   }
 
-  void execute() override
+  double composite_energize_amount( const action_state_t* s ) const override
   {
-    hunter_pet_attack_t::execute();
-
-    if ( num_targets_hit > 0 && num_targets_hit < n_targets() )
-      p()->resource_gain( RESOURCE_FOCUS, data().effectN( 2 ).base_value(), p()->get_gain( "takedown" ), this );
+    // 2026-12-29: Takedown's pet damage spell only energizes if it hits fewer targets than its limit.
+    return num_targets_hit < n_targets() ? hunter_pet_attack_t::composite_energize_amount( s ) : 0;
   }
 };
 
@@ -3583,19 +3570,17 @@ void hunter_main_pet_base_t::init_special_effects()
       {
       }
 
-      // The pet Nature's Ally summons stays 15 sec and feeds the bleed for the first 5
-      static bool late_ally( player_t* p )
-      {
-        auto ally = dynamic_cast<natures_ally_pet_t*>( p );
-        return ally && ally->expiration && ally->expiration->remains() < 10_s;
-      }
-
       void execute( const spell_data_t*, player_t* t, action_state_t* s ) override
       {
         if ( t && t->is_sleeping() )
           return;
 
-        if ( s && !late_ally( listener ) )
+        // 2026-12-29: The pet from Nature's Ally stays for 15 seconds, its critical strikes only count in the first 5.
+        auto pet = dynamic_cast<natures_ally_pet_t*>( listener );
+        if ( pet && pet->expiration && pet->expiration->remains() < 10_s )
+          return;
+
+        if ( s )
         {
           double amount = s->result_amount * bleed_amount;
           if ( amount > 0 )
@@ -3802,7 +3787,6 @@ void hunter_t::trigger_eagles_mark( player_t* target, bool sentinel, bool force 
 
   auto spec = specialization();
   double chance = 0;
-  double lunar_calling_bonus = talents.lunar_calling->effectN( spec == HUNTER_MARKSMANSHIP ? 1 : 2 ).percent();
 
   if ( spec == HUNTER_MARKSMANSHIP )
   {
@@ -3816,34 +3800,11 @@ void hunter_t::trigger_eagles_mark( player_t* target, bool sentinel, bool force 
       if ( talents.feathered_frenzy.ok() )
         chance *= 1 + talents.feathered_frenzy->effectN( 1 ).percent();
 
-      chance += lunar_calling_bonus;
+      chance += talents.lunar_calling->effectN( 1 ).percent();
     }
   }
-  else if ( spec == HUNTER_SURVIVAL )
-  {
-    chance += talents.sentinel->effectN( 1 ).percent();
 
-    if ( buffs.takedown->check() )
-      chance += lunar_calling_bonus;
-  }
-
-  bool success;
-  if ( spec == HUNTER_SURVIVAL )
-  {
-    // One count for every try, the step follows the chance of the moment
-    success = get_accumulated_rng( "sentinels_mark", 1.0, 0, [ this, lunar_calling_bonus ]( double, unsigned tries, action_state_t* ) {
-      double c = talents.sentinel->effectN( 1 ).percent();
-      if ( buffs.takedown->check() )
-        c += lunar_calling_bonus;
-      return std::min( 1.0, prd::find_constant( c ) * tries );
-    } )->trigger();
-  }
-  else
-  {
-    success = rng().roll( chance );
-  }
-
-  if ( success )
+  if ( spec == HUNTER_SURVIVAL ? accumulated_rng.sentinels_mark->trigger() : rng().roll( chance ) )
   {
     auto td = get_target_data( target );
     sentinel ? td->debuffs.sentinels_mark->trigger() : td->debuffs.spotters_mark->trigger();
@@ -3989,6 +3950,15 @@ void hunter_t::trigger_howl_of_the_pack_leader()
   }
 }
 
+void hunter_t::trigger_dire_summons( int effect )
+{
+  if ( cooldowns.dire_summons->down() )
+    return;
+
+  buffs.howl_of_the_pack_leader_cooldown->extend_duration( -talents.dire_summons->effectN( effect ).time_value() );
+  cooldowns.dire_summons->start();
+}
+
 void hunter_t::trigger_natures_ally_3()
 {
   if ( talents.natures_ally_3.ok() )
@@ -4132,12 +4102,10 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   };
 
   double snakeskin_quiver_chance = 0;
-  accumulated_rng_t* lock_and_load_rng = nullptr;
 
   auto_shot_base_t( util::string_view n, hunter_t* p, const spell_data_t* s ) : auto_attack_base_t( n, p, s )
   {
     snakeskin_quiver_chance = p->talents.snakeskin_quiver->effectN( 1 ).percent();
-    lock_and_load_rng = p->get_accumulated_rng( "lock_and_load", prd::find_constant( p->talents.lock_and_load->effectN( 1 ).percent() ) );
   }
 
   action_state_t* new_state() override
@@ -4160,7 +4128,7 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   {
     auto_attack_base_t::impact( s );
 
-    if ( lock_and_load_rng && lock_and_load_rng->trigger() )
+    if ( p()->accumulated_rng.lock_and_load->trigger() )
     {
       p()->buffs.lock_and_load->trigger();
     }
@@ -4715,17 +4683,12 @@ struct black_arrow_base_t : public kill_shot_base_t
       }
     }
 
-    // The main target takes no damage from this but counts for the limit
-    double composite_aoe_multiplier( const action_state_t* s ) const override
+    void snapshot_state( action_state_t* s, result_amount_type rt ) override
     {
-      double m = hunter_ranged_attack_t::composite_aoe_multiplier( s );
+      hunter_ranged_attack_t::snapshot_state( s, rt );
 
-      double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
-      double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
-      if ( all > reduced_aoe_targets )
-        m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
-
-      return m;
+      // 2026-12-29: The primary target is not hit but counts towards the target limit.
+      s->n_targets++;
     }
 
     void impact( action_state_t* s ) override
@@ -4735,7 +4698,7 @@ struct black_arrow_base_t : public kill_shot_base_t
       if ( umbral_reach.dot )
       {
         umbral_reach.dot->execute_on_target( s->target );
-        if ( s->chain_target == 0 && s->n_targets >= umbral_reach.targets )
+        if ( s->chain_target == 0 && s->n_targets > umbral_reach.targets )
         {
           if ( p()->specialization() == HUNTER_BEAST_MASTERY && p()->talents.beast_cleave.ok() )
           {
@@ -4814,8 +4777,8 @@ struct black_arrow_t final : public black_arrow_base_t
   // Withering Fire (Dark Ranger) =========================================================
   struct withering_fire_t final : hunter_ranged_attack_t
   {
-    black_arrow_dot_t* dot;
     bleak_powder_t* bleak_powder = nullptr;
+    black_arrow_dot_t* dot;
 
     withering_fire_t( util::string_view n, hunter_t* p ) : hunter_ranged_attack_t( n, p, p->talents.withering_fire_black_arrow ),
       dot( p->get_background_action<black_arrow_dot_t>( "black_arrow_dot" ) )
@@ -5140,11 +5103,7 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
     if ( p()->talents.barbed_scales.ok() )
       p()->cooldowns.barbed_shot->adjust( -p()->talents.barbed_scales->effectN( 1 ).time_value() );
 
-    if ( p()->cooldowns.dire_summons->up() )
-    {
-      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
-      p()->cooldowns.dire_summons->start();
-    }
+    p()->trigger_dire_summons( 3 );
 
     p()->buffs.hogstrider->expire();
 
@@ -6178,17 +6137,12 @@ struct explosive_shot_base_t : public hunter_ranged_attack_t
       reduced_aoe_targets = p->find_spell( 212431 )->effectN( 2 ).base_value();
     }
 
-    // The main target takes no damage from this but counts for the limit
-    double composite_aoe_multiplier( const action_state_t* s ) const override
+    void snapshot_state( action_state_t* s, result_amount_type rt ) override
     {
-      double m = hunter_ranged_attack_t::composite_aoe_multiplier( s );
+      hunter_ranged_attack_t::snapshot_state( s, rt );
 
-      double hit = std::min<double>( sim->max_aoe_enemies, s->n_targets );
-      double all = std::min<double>( sim->max_aoe_enemies, s->n_targets + 1 );
-      if ( p()->specialization() == HUNTER_MARKSMANSHIP && all > reduced_aoe_targets )
-        m *= std::sqrt( std::max<double>( hit, reduced_aoe_targets ) / all );
-
-      return m;
+      // 2026-12-29: The primary target is not hit but counts towards the target limit.
+      s->n_targets++;
     }
   };
 
@@ -6449,7 +6403,7 @@ struct melee_focus_spender_t: hunter_melee_attack_t
   {
     hunter_melee_attack_t::execute();
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 4 ).time_value() );
+    p()->trigger_dire_summons( 4 );
   }
 
   bool ready() override
@@ -6972,13 +6926,16 @@ struct kill_command_t: public hunter_spell_t
       for ( auto pet : p()->pets.dark_hound.active_pets() )
         pet->actions.shadow_thrash->execute();
 
-    // Measured for Beast Mastery, Survival keeps the old rules
-    const bool beast_mastery = p()->specialization() == HUNTER_BEAST_MASTERY;
+    // 2026-12-28: The Kill Command that starts the cooldown of Howl of the Pack Leader does not reduce it.
+    p()->trigger_dire_summons( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 );
 
-    const bool summons_wyvern = beast_mastery && p()->buffs.howl_of_the_pack_leader_wyvern->check();
-
-    // The Kill Command that starts the 30 sec does not shorten them
-    const bool howl_running = !beast_mastery || p()->buffs.howl_of_the_pack_leader_cooldown->check();
+    // 2026-12-28: The Kill Command that summons the Wyvern does not extend it.
+    if ( p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
+    {
+      p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
+      p()->state.fury_of_the_wyvern_extension += fury_of_the_wyvern.extension;
+      p()->state.fury_of_the_wyvern_extendable = p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap;
+    }
 
     p()->consume_howl_of_the_pack_leader( target );
 
@@ -6999,19 +6956,6 @@ struct kill_command_t: public hunter_spell_t
     }
 
     p()->cooldowns.wildfire_bomb->adjust( -p()->talents.wildfire_infusion->effectN( 1 ).time_value() );
-
-    if ( howl_running && ( !beast_mastery || p()->cooldowns.dire_summons->up() ) )
-    {
-      p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
-      p()->cooldowns.dire_summons->start();
-    }
-    
-    if ( !summons_wyvern && p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
-    {
-      p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
-      p()->state.fury_of_the_wyvern_extension += fury_of_the_wyvern.extension;
-      p()->state.fury_of_the_wyvern_extendable = p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap;
-    }
 
     p()->buffs.natures_ally_3->expire();
   }
@@ -8852,6 +8796,13 @@ void hunter_t::init_rng()
   rppm.void_claws               = get_rppm( "Void Claws", tier_set.mid_s3_bm_2pc );
 
   accumulated_rng.dire_command  = get_accumulated_rng( "Dire Command", prd::find_constant( talents.dire_command->effectN( 1 ).percent() ) );
+  accumulated_rng.lock_and_load = get_accumulated_rng( "Lock and Load", prd::find_constant( talents.lock_and_load->effectN( 1 ).percent() ) );
+  accumulated_rng.sentinels_mark = get_accumulated_rng( "Sentinel's Mark", talents.sentinel->effectN( 1 ).percent(), 0,
+    [ this ]( double chance, unsigned count, action_state_t* ) {
+      if ( buffs.takedown->check() )
+        chance += talents.lunar_calling->effectN( 2 ).percent();
+      return prd::find_constant( chance ) * count;
+    } );
 }
 
 void hunter_t::init_scaling()

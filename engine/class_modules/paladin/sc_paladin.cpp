@@ -362,11 +362,10 @@ golden_path_t::golden_path_t( paladin_t* p ) : paladin_heal_t( "golden_path", p,
 
     paladin_td_t* td = p()->get_target_data( target );
 
-    if ( td->dot.truths_wake->is_ticking() )
+    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
     {
-      // 30% from Truth's Wake itself (effect 6), 30% more with Burn to Ash
-      m *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
-      if ( p()->talents.burn_to_ash->ok() )
+      m *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
+      if ( p()->bugs )
         m *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
     }
 
@@ -1014,9 +1013,9 @@ struct melee_t : public paladin_melee_attack_t
         {
           // Check for BoW procs
           double aow_proc_chance = p()->talents.art_of_war->effectN( 1 ).percent();
-          // With Crusading Strikes its own crit counts, the auto attack behind it has none
-          const action_state_t* strike = crusading_strike && crusading_strike->execute_state ? crusading_strike->execute_state : execute_state;
-          if ( strike->result == RESULT_CRIT )
+          // With Crusading Strikes its own critical strike counts, not the one of the swing behind it
+          const action_state_t* state = crusading_strike ? crusading_strike->execute_state : execute_state;
+          if ( state->result == RESULT_CRIT )
           {
             aow_proc_chance += p()->talents.art_of_war->effectN( 2 ).percent();
           }
@@ -1567,6 +1566,7 @@ struct judgment_ret_t : public judgment_t
     : judgment_t( p, name, s ),
       holy_power_generation( as<int>( p->find_spell( 220637 )->effectN( 1 ).base_value() ) )
   {
+    triggers_rush_of_light = true;
     if ( p->talents.blessed_champion->ok() )
     {
       base_aoe_multiplier *= 1.0 - p->talents.blessed_champion->effectN( 3 ).percent();
@@ -1577,6 +1577,7 @@ struct judgment_ret_t : public judgment_t
     : judgment_t( p, name, options_str, s ),
       holy_power_generation( as<int>( p->find_spell( 220637 )->effectN( 1 ).base_value() ) )
   {
+    triggers_rush_of_light = true;
     if ( p->talents.blessed_champion->ok() )
     {
       base_aoe_multiplier *= 1.0 - p->talents.blessed_champion->effectN( 3 ).percent();
@@ -1721,14 +1722,9 @@ hammer_of_wrath_t::hammer_of_wrath_t( paladin_t* p, util::string_view name, util
     echo->crit_bonus_multiplier   = crit_bonus_multiplier;
     echo->triggers_higher_calling = true;
     echo->triggers_divine_resonance = false;
+    echo->triggers_highlords_judgment = triggers_highlords_judgment;
+    echo->attack_power_mod.direct = 1.43871;  // 1291678, not in spell data yet
     echo->base_multiplier *= p->talents.herald_of_the_sun.second_sunrise->effectN( 2 ).percent();
-
-    if ( p->specialization() == PALADIN_RETRIBUTION )
-    {
-      // 33.5% of the first hit in the logs, 37.5% without this
-      echo->base_multiplier *= 0.8925;
-      echo->triggers_highlords_judgment = true;
-    }
   }
   if ( p->specialization() == PALADIN_PROTECTION )
   {
@@ -1759,14 +1755,13 @@ void hammer_of_wrath_t::execute()
   if ( triggers_divine_resonance && p()->specialization() == PALADIN_RETRIBUTION && p()->buffs.divine_resonance->up() &&
        p()->cooldowns.divine_resonance_icd->up() )
   {
-    // execute_state is the last enemy that was hit, the repeat goes to the enemy of the cast
     p()->active.divine_resonance_ret_how->execute_on_target( target );
     p()->cooldowns.divine_resonance_icd->start();
     p()->buffs.divine_resonance->decrement();
   }
   if (p()->talents.herald_of_the_sun.walk_into_light->ok() && p()->wings_up() && p()->cooldowns.walk_into_light_icd->up())
   {
-    p()->active.blade_of_justice->execute_on_target( execute_state->target );
+    p()->active.blade_of_justice->execute_on_target( target );
     p()->cooldowns.walk_into_light_icd->start();
   }
   if ( p()->talents.templar.sanctification->ok() )
@@ -1798,13 +1793,13 @@ void hammer_of_wrath_t::impact( action_state_t* s )
     p()->active.sun_sear->execute();
   }
 
-  // Every Hammer of Wrath is a try of Second Sunrise, only the button's own is cast again (1291678 in the logs)
-  if ( p()->try_second_sunrise() && triggers_second_sunrise && echo != nullptr )
+  // Divine Toll's hammers are attempts as well, but do not hit again
+  if ( p()->trigger_second_sunrise() && triggers_second_sunrise && echo != nullptr )
   {
+    // TODO(mserrano): verify this delay
     echo->target = s->target;
     echo->start_action_execute_event( 200_ms );
   }
-
   if ( p()->sets->has_set_bonus( PALADIN_PROTECTION, MID2, B4 ) )
     ue->do_execute( s );
 }
@@ -1834,6 +1829,15 @@ void paladin_t::trigger_greater_judgment( paladin_td_t* targetdata )
 
   if ( stack )
     targetdata->debuff.judgment->execute( stack );
+}
+
+bool paladin_t::trigger_second_sunrise()
+{
+  if ( !talents.herald_of_the_sun.second_sunrise->ok() || cooldowns.second_sunrise_icd->down() )
+    return false;
+
+  cooldowns.second_sunrise_icd->start();
+  return second_sunrise_rng->trigger();
 }
 
 struct divine_toll_t : public paladin_spell_t
@@ -2098,20 +2102,6 @@ struct hammer_of_light_data_t
   double divine_purpose_mult;
 };
 
-// Hammer of Light brings Greater Judgment's bonus (197277) itself to an enemy that does not have that debuff.
-// The Season 3 2pc puts Corrupted Judgment (1326253) on enemies instead, so with it the bonus is always there.
-static double hammer_of_light_judgment_multiplier( const paladin_t* p, const paladin_td_t* td )
-{
-  if ( p->specialization() != PALADIN_RETRIBUTION || !p->talents.greater_judgment->ok() ||
-       !p->talents.templar.undisputed_ruling->ok() )
-    return 1.0;
-
-  if ( !p->sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 ) && td->debuff.judgment->check() )
-    return 1.0;
-
-  return 1.0 + p->spells.greater_judgment_debuff->effectN( 1 ).percent();
-}
-
 struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 {
   using state_t = paladin_action_state_t<hammer_of_light_data_t>;
@@ -2124,7 +2114,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       background = true;
 
       is_hammer_of_light_cleave  = true;
-      triggers_corrupted         = false;
       aoe                        = as<int>( p->spells.templar.hammer_of_light_driver->effectN( 2 ).base_value() );
       doesnt_consume_dp          = true;   // The driver consumes DP
       base_execute_time          = timespan_t::from_millis( 600 ); // Still has a 600ms execute time, for whatever reasons. Not in spell data anymore.
@@ -2132,26 +2121,9 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
       target_filter_callback     = secondary_targets_only();
     }
 
-    double composite_target_multiplier( player_t* t ) const override
-    {
-      double m = holy_power_consumer_t::composite_target_multiplier( t );
-      m *= hammer_of_light_judgment_multiplier( p(), td( t ) );
-      return m;
-    }
-
     action_state_t* new_state() override
     {
       return new state_t( this, target );
-    }
-
-    void impact( action_state_t* s ) override
-    {
-      // Undisputed Ruling's Judgment arrives with the hit, it does not increase the damage of that hit
-      if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-           p()->talents.greater_judgment->ok() && result_is_hit( s->result ) )
-        p()->trigger_greater_judgment( td( s->target ) );
-
-      holy_power_consumer_t::impact( s );
     }
 
     double composite_da_multiplier( const action_state_t* s ) const override
@@ -2190,7 +2162,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
   {
     parse_options( options_str );
     is_hammer_of_light_main = true;
-    triggers_corrupted      = false;
     is_hammer_of_light_cleave        = true;
     cleave_hammer             = new hammer_of_light_cleave_t( p, options_str );
     background                = !p->templar();
@@ -2205,13 +2176,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
 
     doesnt_consume_dp = false;
     hol_cost          = p->specialization() == PALADIN_RETRIBUTION ? ret_cost : prot_cost;
-  }
-
-  double composite_target_multiplier( player_t* t ) const override
-  {
-    double m = holy_power_consumer_t::composite_target_multiplier( t );
-    m *= hammer_of_light_judgment_multiplier( p(), td( t ) );
-    return m;
   }
 
   action_state_t* new_state() override
@@ -2248,6 +2212,9 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
      auto state = static_cast<state_t*>( cleave_hammer->get_state() );
      state->divine_purpose_mult =
          p()->buffs.divine_purpose->check() ? p()->spells.divine_purpose_buff->effectN( 2 ).percent() : 0.0;
+
+     // Light's Deliverance already makes it free, Divine Purpose stays for the next spender
+     doesnt_consume_dp = p()->buffs.templar.hammer_of_light_free->check();
 
      holy_power_consumer_t<paladin_melee_attack_t>::execute();
      state->target = execute_state->target;
@@ -2297,11 +2264,6 @@ struct hammer_of_light_t : public holy_power_consumer_t<paladin_melee_attack_t>
    }
    void impact( action_state_t* s ) override
    {
-     // Undisputed Ruling's Judgment arrives with the hit, it does not increase the damage of that hit
-     if ( p()->specialization() == PALADIN_RETRIBUTION && p()->talents.templar.undisputed_ruling->ok() &&
-          p()->talents.greater_judgment->ok() && result_is_hit( s->result ) )
-       p()->trigger_greater_judgment( td( s->target ) );
-
      holy_power_consumer_t<paladin_melee_attack_t>::impact( s );
 
      if ( p()->talents.templar.undisputed_ruling->ok() )
@@ -2367,9 +2329,8 @@ struct empyrean_hammer_t : public paladin_spell_t
     double ctm = paladin_spell_t::composite_target_multiplier( t );
 
     paladin_td_t* td = this->td( t );
-    // Truth's Wake itself does this (effect 6), with or without Burn to Ash
-    if ( td->dot.truths_wake->is_ticking() )
-      ctm *= 1.0 + p()->spells.truths_wake->effectN( 6 ).percent();
+    if ( p()->talents.burn_to_ash->ok() && td->dot.truths_wake->is_ticking() )
+      ctm *= 1.0 + p()->talents.burn_to_ash->effectN( 2 ).percent();
 
     return ctm;
   }
@@ -3054,19 +3015,16 @@ struct dawnlight_aoe_t : public paladin_spell_t
     may_dodge = may_parry = may_miss = false;
     background                       = true;
     aoe                              = -1;
+    reduced_aoe_targets              = p->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 2 ).base_value();
     target_filter_callback           = secondary_targets_only();
   }
 
-  double composite_aoe_multiplier( const action_state_t* s ) const override
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
   {
-    double m = paladin_spell_t::composite_aoe_multiplier( s );
+    paladin_spell_t::snapshot_state( s, rt );
 
-    // Reduced beyond 5 enemies, and the one with the Dawnlight counts
-    double limit = p()->spells.herald_of_the_sun.dawnlight_aoe_metadata->effectN( 2 ).base_value();
-    if ( s->n_targets + 1 > limit )
-      m *= std::sqrt( limit / ( s->n_targets + 1 ) );
-
-    return m;
+    // The target with Dawnlight counts toward the reduction, even though it is not hit
+    s->n_targets++;
   }
 };
 
@@ -3993,10 +3951,12 @@ void paladin_t::apply_action_effects( action_t* a ) {
     aw_effect_mask.disable( 11 );
 
   action->parse_effects( buffs.avenging_wrath, aw_effect_mask, IGNORE_STACKS );
-  // holy_power_consumer_t handles cost and consumption. Of Hammer of Light only the cleave gets the damage
-  // bonus, not the primary hit (spell data and logs). The delayed cleave uses its cast-time snapshot.
-  action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ),
-                         affect_list_t( 2 ).remove_spell( spells.templar.hammer_of_light->id() ) );
+  // holy_power_consumer_t handles cost and consumption. The delayed Hammer of Light cleave uses its cast-time snapshot.
+  auto divine_purpose_spells = affect_list_t( 2 ).remove_spell( spells.templar.hammer_of_light->id() );
+  // Ret's damage effect lists only the cleave, the primary hit is not increased.
+  if ( !bugs )
+    divine_purpose_spells.add_spell( spells.templar.hammer_of_light_driver->id() );
+  action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ), divine_purpose_spells );
 
   // Hero talents
   action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
@@ -4024,6 +3984,17 @@ void paladin_t::apply_target_action_effects(action_t* a)
   assert( action );
 
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::judgment, false ), spells.judgment_debuff );
+  // Hammer of Light has Greater Judgment's bonus by itself if the target does not have that debuff. With the tier set
+  // the target never has it, as Corrupted Judgment replaces it.
+  if ( specialization() == PALADIN_RETRIBUTION && talents.templar.undisputed_ruling->ok() &&
+       talents.greater_judgment->ok() &&
+       ( a->id == spells.templar.hammer_of_light_driver->id() || a->id == spells.templar.hammer_of_light->id() ) )
+  {
+    bool is_replaced = bugs && sets->has_set_bonus( PALADIN_RETRIBUTION, MID3, B2 );
+    action->parse_target_effects( [ is_replaced ]( actor_target_data_t* t ) {
+      return is_replaced || !static_cast<paladin_td_t*>( t )->debuff.judgment->check();
+    }, find_spell( 197277 ) );
+  }
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::sanctify ), spells.sanctify );
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::consecration ), spells.consecration );
   action->parse_target_effects( d_fn( &paladin_td_t::buffs_t::seal_of_reprisal ), spells.seal_of_reprisal );
@@ -4240,22 +4211,10 @@ void paladin_t::init_rng()
   player_t::init_rng();
   init_rng_retribution();
 
-  if ( specialization() == PALADIN_RETRIBUTION && talents.divine_purpose->ok() )
-    divine_purpose_rng = get_accumulated_rng( "divine_purpose", prd::find_constant( talents.divine_purpose->effectN( 1 ).percent() ) );
-
-  // 20% on average (431474 #1 with 1258011 #20)
-  if ( talents.herald_of_the_sun.second_sunrise->ok() )
-    second_sunrise_rng = get_accumulated_rng( "second_sunrise", 0.0557 );
-}
-
-// Every try starts the 1 sec cooldown, successful or not
-bool paladin_t::try_second_sunrise()
-{
-  if ( !second_sunrise_rng || !cooldowns.second_sunrise_icd->up() )
-    return false;
-
-  cooldowns.second_sunrise_icd->start();
-  return second_sunrise_rng->trigger();
+  divine_purpose_rng = get_accumulated_rng(
+      "divine_purpose", prd::find_constant( talents.divine_purpose->effectN( 1 ).percent() ) );
+  second_sunrise_rng = get_accumulated_rng(
+      "second_sunrise", prd::find_constant( talents.herald_of_the_sun.second_sunrise->effectN( 1 ).percent() ) );
 }
 
 void paladin_t::init()
@@ -4280,17 +4239,17 @@ void paladin_t::init()
 void paladin_t::init_spells()
 {
   // Light Within (Retribution Apex Talent 2) modifies Avenging Wrath's effect 12, possibly via server side script
-  // Logs show 16.67% with both points (build 71601), not 20%. Most likely it adds to Avenging Wrath's own 20%, as that is
-  // before the spec aura lowers it: ( 1 + 0.2 + 0.2 ) / ( 1 + 0.2 )
   if ( auto apex2 = find_talent_spell( talent_tree::SPECIALIZATION, 1261111 ); apex2.ok())
   {
-    double light_within = apex2->effectN( 1 ).base_value();
-    auto wings          = find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" );
-    auto wings_short    = find_spell( 454351 );
-
-    register_passive_effect_override( wings->effectN( 12 ), light_within / ( 1.0 + wings->effectN( 1 ).percent() ) );
-    register_passive_effect_override( wings_short->effectN( 12 ),
-                                      light_within / ( 1.0 + wings_short->effectN( 1 ).percent() ) );
+    for ( const spell_data_t* wings : { find_talent_spell( talent_tree::SPECIALIZATION, "Avenging Wrath" ).spell(),
+                                        find_spell( 454351 ) } )
+    {
+      double bonus = apex2->effectN( 1 ).base_value();
+      // 2026-12-29 -- It appears to be additive with Avenging Wrath's own bonus from before the spec aura reduces it
+      if ( bugs )
+        bonus /= 1.0 + wings->effectN( 1 ).percent();
+      register_passive_effect_override( wings->effectN( 12 ), bonus );
+    }
   }
 
   player_t::init_spells();

@@ -6194,11 +6194,6 @@ struct death_knight_action_t : public parse_action_effects_t<Base>
       {
         p->apply_target_action_effects( this );
       }
-
-      if ( ( this->data().flags( spell_attribute::SX_ABILITY ) && !this->background ) || this->trigger_gcd > 0_ms )
-      {
-        this->not_a_proc = true;
-      }
     }
   }
 
@@ -6400,15 +6395,24 @@ struct death_knight_action_t : public parse_action_effects_t<Base>
 
   timespan_t gcd() const override
   {
-    timespan_t base_gcd = action_base_t::gcd();
-    if ( base_gcd == 0_ms )
-    {
-      return 0_ms;
-    }
+    timespan_t base_gcd = timespan_t::max();
 
-    if ( base_gcd < this->min_gcd )
+    if ( !this->replacement_action )
+      base_gcd = action_base_t::gcd();
+
+    if ( this->always_replace || ( this->replacement_action_buff && this->replacement_action_buff->check() ) )
+      base_gcd = this->replacement_action->gcd();
+
+    else
     {
-      base_gcd = this->min_gcd;
+      if( base_gcd == timespan_t::max() )
+        base_gcd = action_base_t::gcd();
+
+      if ( base_gcd == 0_ms )
+        return 0_ms;
+
+      if ( base_gcd < this->min_gcd )
+        base_gcd = this->min_gcd;
     }
 
     return base_gcd;
@@ -10687,10 +10691,9 @@ struct graveyard_t final : public epidemic_base_t
   {
     timespan_t t = epidemic_base_t::gcd();
 
-    // Graveyard is not an ability, so its global cooldown is already hasted. The hasted global cooldown of the Death
-    // Knight passive applies on top of that.
-    if ( p()->bugs && p()->get_passive_value( data(), "hasted_gcd" )[ 1 ] )
-      t = std::max( min_gcd, t * composite_haste() );
+    // Graveard currently double dips the hasted gcd.
+    if ( p()->bugs )
+      t = std::max( min_gcd, t * p()->composite_melee_haste() );
 
     return t;
   }
@@ -10713,15 +10716,6 @@ struct epidemic_t final : public epidemic_base_t
           pets::parent_pet_action_fn( p->pet_summon.db_ghoul_epi ) );
       add_child( p->pet_summon.db_ghoul_epi );
     }
-  }
-
-  timespan_t gcd() const override
-  {
-    // The button starts the global cooldown of the spell that replaces it
-    if ( p()->buffs.forbidden_knowledge->check() )
-      return replacement_action->gcd();
-
-    return epidemic_base_t::gcd();
   }
 };
 
@@ -10772,7 +10766,6 @@ struct festering_scythe_t final : public festering_base_t
   {
     aoe = -1;
   }
-
   void execute() override
   {
     festering_base_t::execute();
@@ -10807,15 +10800,6 @@ struct festering_strike_t final : public festering_base_t
 
     if ( p()->talent.unholy.festering_scythe.ok() )
       p()->buffs.festering_scythe->trigger();
-  }
-
-  timespan_t gcd() const override
-  {
-    // The button starts the global cooldown of the spell that replaces it
-    if ( p()->buffs.festering_scythe->check() )
-      return replacement_action->gcd();
-
-    return festering_base_t::gcd();
   }
 };
 
@@ -11078,24 +11062,23 @@ struct frost_strike_strike_t final : public death_knight_melee_attack_t
 {
   frost_strike_strike_t( std::string_view n, death_knight_t* p, weapon_t* w, const spell_data_t* s,
                          bool shattering_blade )
-    : death_knight_melee_attack_t( n, p, s ), sb( shattering_blade ), double_dip( false )
+    : death_knight_melee_attack_t( n, p, s ), sb( shattering_blade )
   {
     background = special = true;
     weapon               = w;
 
-    // The off-hand matches both class flags of Hungering Thirst and A Feast of Souls and gets each bonus twice
-    double_dip = p->bugs && w == &( p->off_hand_weapon );
-    if ( double_dip )
-      base_multiplier *= 1.0 + p->talent.rider.hungering_thirst->effectN( 1 ).percent();
+    // Hungering Thirst and A Feast of Souls currently apply twice to the off hand.
+    if ( p->bugs && w == &( p->off_hand_weapon ) )
+    {
+      parse_effects( p->talent.rider.hungering_thirst, PARSE_PASSIVE );
+      parse_effects( p->buffs.a_feast_of_souls );
+    }
   }
 
   double composite_da_multiplier( const action_state_t* state ) const override
   {
     double m      = death_knight_melee_attack_t::composite_da_multiplier( state );
     const auto ri = get_td( state->target )->debuff.razorice;
-
-    if ( double_dip )
-      m *= 1.0 + p()->buffs.a_feast_of_souls->check_value();
 
     if ( sb )
     {
@@ -11120,7 +11103,6 @@ struct frost_strike_strike_t final : public death_knight_melee_attack_t
 
 public:
   bool sb;
-  bool double_dip;
 };
 
 struct frostbane_strike_t final : public death_knight_melee_attack_t
@@ -13858,14 +13840,14 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
       } );
     }
 
-    for ( int i = decrement_count; i > 0; --i )
+    double me_chance = talent.frost.murderous_efficiency->effectN( 1 ).percent();
+
+    for ( int i = 0; i < decrement_count; ++i )
+    {
       proc->occur();
 
-    // Killing Machines beyond the first share a single roll, at 60% of the chance. Logs: 0.32 Runes with 2, 3 and 4 alike
-    double me_chance = talent.frost.murderous_efficiency->effectN( 1 ).percent();
-    for ( int i = 0; i < std::min( decrement_count, 2 ); ++i )
-    {
-      if ( rng().roll( me_chance ) )
+      // All Killing Machines after the first share a single roll, with the chance reduced by Killing Streak.
+      if ( i < 2 && rng().roll( me_chance ) )
       {
         replenish_rune( as<int>( spell.murderous_efficiency_gain->effectN( 1 ).base_value() ),
                         gains.murderous_efficiency );
@@ -13874,9 +13856,9 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
       me_chance *= talent.frost.killing_streak->effectN( 1 ).percent();
     }
 
-    // Killing Machine consumed by Frostscythe never grants Dark Talons
-    if ( !( bugs && proc == procs.killing_machine_fsc ) && talent.deathbringer.dark_talons.ok() &&
-         talent.icy_talons->ok() &&
+    // Killing Machines consumed by Frostscythe currently do not trigger Dark Talons.
+    if ( talent.deathbringer.dark_talons.ok() && talent.icy_talons->ok() &&
+         !( bugs && proc == procs.killing_machine_fsc ) &&
          rng().roll( talent.deathbringer.dark_talons->effectN( 1 ).percent() ) )
     {
       buffs.dark_talons_icy_talons->trigger( as<int>( talent.deathbringer.dark_talons->effectN( 2 ).base_value() ) );

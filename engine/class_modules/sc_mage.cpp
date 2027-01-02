@@ -422,8 +422,8 @@ public:
     accumulated_rng_t* augury_abounds;
     accumulated_rng_t* clearcasting;
     accumulated_rng_t* clearcasting_illuminated_thoughts;
-    accumulated_rng_t* frostfire_empowerment;
     accumulated_rng_t* overpowered_missiles;
+    accumulated_rng_t* frostfire_empowerment;
     accumulated_rng_t* pyrocosm;
     accumulated_rng_t* pyromaniac;
     accumulated_rng_t* rapid_refreezing;
@@ -1365,15 +1365,12 @@ struct meteorite_impact_t final : public arcane_phoenix_spell_t
 
 struct meteorite_t final : public arcane_phoenix_spell_t
 {
-  action_t* damage_action = nullptr;
   bool exceptional;
 
   meteorite_t( std::string_view n, arcane_phoenix_pet_t* p, bool exceptional_ = false ) :
-    arcane_phoenix_spell_t( n, p, p->find_spell( 449559 ) ),
-    exceptional( exceptional_ )
+    arcane_phoenix_spell_t( n, p, p->find_spell( 456137 ) ), exceptional( exceptional_ )
   {
-    damage_action = get_action<meteorite_impact_t>( "meteorite_impact", p );
-    travel_delay = p->find_spell( exceptional_ ? 456137 : 449560 )->missile_speed();
+    impact_action = get_action<meteorite_impact_t>( "meteorite_impact", p );
   }
 
   const arcane_phoenix_pet_t* p() const
@@ -1386,12 +1383,6 @@ struct meteorite_t final : public arcane_phoenix_spell_t
     if ( exceptional )
       // TODO: Test the delay more rigorously
       make_repeating_event( *sim, 75_ms, [ this, t = target ] { target = t; arcane_phoenix_spell_t::execute(); }, 3 );
-  }
-
-  void impact( action_state_t* s ) override
-  {
-    arcane_phoenix_spell_t::impact( s );
-    damage_action->execute_on_target( s->target );
   }
 };
 
@@ -1858,14 +1849,8 @@ public:
       }
     }
 
-    if ( triggers.frostfire_empowerment )
-    {
-      bool success = p()->specialization() == MAGE_FROST
-        ? p()->accumulated_rng.frostfire_empowerment->trigger() != 0
-        : rng().roll( p()->talents.frostfire_empowerment->effectN( 3 ).percent() );
-      if ( success )
-        make_event( *sim, [ this ] { p()->buffs.frostfire_empowerment->trigger(); } );
-    }
+    if ( triggers.frostfire_empowerment && p()->accumulated_rng.frostfire_empowerment->trigger() )
+      make_event( *sim, [ this ] { p()->buffs.frostfire_empowerment->trigger(); } );
 
     if ( triggers.mana_cascade && p()->specialization() == MAGE_ARCANE )
       p()->buffs.mana_cascade->trigger();
@@ -6819,13 +6804,12 @@ void mage_t::init_rng()
   double pyrocosm_chance = talents.pyrocosm->effectN( specialization() == MAGE_FIRE ? 2 : 1 ).percent();
   accumulated_rng.pyrocosm = get_accumulated_rng( "pyrocosm", prd::find_constant( pyrocosm_chance ) );
 
+  double op_chance = talents.overpowered_missiles->effectN( 1 ).percent();
+  accumulated_rng.overpowered_missiles = get_accumulated_rng( "overpowered_missiles", prd::find_constant( op_chance ) );
+
   // Accumulated RNG is also not present in the game data.
   // TODO: Double check that this RNG is the same in Midnight.
   accumulated_rng.pyromaniac = get_accumulated_rng( "pyromaniac", talents.pyromaniac.ok() ? 0.00605 : 0.0 );
-
-  // 25% per Clearcasting on average, the chance rises with every Clearcasting since the last proc
-  double op_chance = talents.overpowered_missiles->effectN( 1 ).percent();
-  accumulated_rng.overpowered_missiles = get_accumulated_rng( "overpowered_missiles", op_chance > 0.0 ? prd::find_constant( op_chance ) : 0.0 );
 
   double cc_chance = spec.clearcasting->effectN( 2 ).percent();
   unsigned cc_constant_cap = bugs ? 13 : options.clearcasting_blp_threshold;
@@ -6850,13 +6834,14 @@ void mage_t::init_rng()
     "augury_abounds", prd::find_constant( augury_chance, options.augury_blp_threshold ),
     options.augury_blp_threshold );
 
+  // 2026-12-29 -- Currently it appears to be capped at 21 attempts, same as Augury Abounds.
+  double ffe_chance = talents.frostfire_empowerment->effectN( 3 ).percent();
+  accumulated_rng.frostfire_empowerment = get_accumulated_rng(
+    "frostfire_empowerment", prd::find_constant( ffe_chance, 21 ), 21 );
+
   // If Blizz uses this sort of RNG elsewhere, it might be worth adding to the core
   auto rr_chance = [] ( double c, unsigned i, action_state_t* ) { return 0.2 + ( i - 1 ) * c; };
   accumulated_rng.rapid_refreezing = get_accumulated_rng( "rapid_refreezing", 0.020116149192034555, 0, rr_chance );
-
-  // The same rule as Augury Abounds. Only measured on Frost.
-  double ffe_chance = specialization() == MAGE_FROST ? talents.frostfire_empowerment->effectN( 3 ).percent() : 0.0;
-  accumulated_rng.frostfire_empowerment = get_accumulated_rng( "frostfire_empowerment", ffe_chance > 0.0 ? prd::find_constant( ffe_chance, 21 ) : 0.0, 21 );
 
   accumulated_rng.void_bolt = get_accumulated_rng(
     "void_bolt", sets->has_set_bonus( MAGE_FROST, MID3, B2 ) ? prd::find_constant( 0.4 ) : 0.0 );
@@ -7682,8 +7667,9 @@ bool mage_t::trigger_clearcasting( proc_t* source, double chance, bool allow_pre
       // is delayed until the channel ends (or is refreshed).
       // TODO: Should we use the delay param here?
       // TODO: The proc is also banked if you already had a CC stack before, likely a bug
-      // The random Clearcasting does this. It is triggered with a chance of 1.0 and without a prediction.
-      if ( ( channeling && channeling->id == 5143 ) || ( bugs && had_clearcasting && ( chance < 1.0 || !allow_predict ) ) )
+      // Random procs are rolled by the caller and come in with allow_predict = false.
+      if ( ( channeling && channeling->id == 5143 )
+        || ( bugs && had_clearcasting && ( chance < 1.0 || !allow_predict ) ) )
         state.trigger_overpowered_missiles = true;
       else
         buffs.overpowered_missiles->trigger();

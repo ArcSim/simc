@@ -203,9 +203,6 @@ public:
   int into_the_fray_friends;
   int never_surrender_percentage;
   bool first_rampage_attack_missed;
-  int thunder_blast_attempts_since_last_proc;
-  int raging_blow_attempts_since_last_reset;
-  int void_blast_attempts_since_last_proc;
   int fury_mid2_2pc_extensions;
 
   auto_dispose<std::vector<data_t*> > cd_waste_exec, cd_waste_cumulative;
@@ -335,6 +332,9 @@ public:
     accumulated_rng_t* slayers_strike;
     accumulated_rng_t* master_of_warfare;
     accumulated_rng_t* reap_the_storm;
+    accumulated_rng_t* void_blast;
+    accumulated_rng_t* raging_blow;
+    accumulated_rng_t* thunder_blast;
   } pseudo_random;
 
   // Cooldowns
@@ -1072,11 +1072,6 @@ public:
       if ( this->type == action_e::ACTION_SPELL || this->type == action_e::ACTION_ATTACK )
       {
         apply_debuff_effects();
-      }
-
-      if ( this->data().flags( spell_attribute::SX_ABILITY ) || this->trigger_gcd > 0_ms )
-      {
-        this->not_a_proc = true;
       }
     }
   }
@@ -2732,7 +2727,10 @@ struct bloodthirst_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   int n_targets() const override
@@ -2827,11 +2825,8 @@ struct bloodthirst_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() &&
-         rng().roll( prd::find_constant( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) *
-                     ++p()->thunder_blast_attempts_since_last_proc ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() && p()->pseudo_random.thunder_blast->trigger() )
     {
-      p()->thunder_blast_attempts_since_last_proc = 0;
       p()->buff.thunder_blast->trigger();
     }
 
@@ -2971,7 +2966,10 @@ struct bloodbath_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   int n_targets() const override
@@ -3071,11 +3069,8 @@ struct bloodbath_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() &&
-         rng().roll( prd::find_constant( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) *
-                     ++p()->thunder_blast_attempts_since_last_proc ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() && p()->pseudo_random.thunder_blast->trigger() )
     {
-      p()->thunder_blast_attempts_since_last_proc = 0;
       p()->buff.thunder_blast->trigger();
     }
 
@@ -3151,7 +3146,10 @@ struct mortal_strike_t : public warrior_attack_t
   {
     this->unhinged = unhinged;
     if ( unhinged )
+    {
       base_multiplier = p->talents.slayer.unhinged->effectN( 2 ).percent();
+      not_a_proc      = true;  // These are full casts of the ability
+    }
   }
 
   void init() override
@@ -5168,16 +5166,12 @@ struct raging_blow_t : public warrior_attack_t
   raging_blow_attack_t* mh_attack;
   raging_blow_attack_t* oh_attack;
   action_t* lightning_strike;
-  double cd_reset_chance;
-  double wrath_and_fury_reset_chance;
   bool opportunist_up;
   raging_blow_t( warrior_t* p, util::string_view options_str )
     : warrior_attack_t( "raging_blow", p, p->talents.fury.raging_blow ),
       mh_attack( nullptr ),
       oh_attack( nullptr ),
       lightning_strike( nullptr ),
-      cd_reset_chance( p->talents.fury.raging_blow->effectN( 1 ).percent() ),
-      wrath_and_fury_reset_chance( p->talents.fury.wrath_and_fury->effectN( 1 ).percent() ),
       opportunist_up( false )
   {
     parse_options( options_str );
@@ -5218,28 +5212,10 @@ struct raging_blow_t : public warrior_attack_t
 
     p()->buff.opportunist->expire();
 
-    if ( p()->talents.fury.improved_raging_blow->ok() && p()->talents.fury.wrath_and_fury->ok() &&
-         p()->buff.enrage->check() )
+    if ( p()->talents.fury.improved_raging_blow->ok() )
     {
-      if ( rng().roll( prd::find_constant( cd_reset_chance + wrath_and_fury_reset_chance ) *
-                       ++p()->raging_blow_attempts_since_last_reset ) )
+      if ( p()->pseudo_random.raging_blow->trigger() )
       {
-        p()->raging_blow_attempts_since_last_reset = 0;
-        cooldown->reset( true );
-        // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
-        // cast with opportunist up.
-        if ( p()->talents.slayer.opportunist->ok() && !opportunist_up )
-          p()->buff.opportunist->trigger();
-
-        if ( p()->talents.fury.surge_of_adrenaline->ok() )
-          p()->buff.surge_of_adrenaline->trigger();
-      }
-    }
-    else if ( p()->talents.fury.improved_raging_blow->ok() )
-    {
-      if ( rng().roll( prd::find_constant( cd_reset_chance ) * ++p()->raging_blow_attempts_since_last_reset ) )
-      {
-        p()->raging_blow_attempts_since_last_reset = 0;
         cooldown->reset( true );
         // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
         // cast with opportunist up.
@@ -5337,16 +5313,12 @@ struct crushing_blow_t : public warrior_attack_t
 {
   crushing_blow_attack_t* mh_attack;
   crushing_blow_attack_t* oh_attack;
-  double cd_reset_chance;
-  double wrath_and_fury_reset_chance;
   action_t* lightning_strike;
   bool opportunist_up;
   crushing_blow_t( warrior_t* p, util::string_view options_str )
     : warrior_attack_t( "crushing_blow", p, p->spec.crushing_blow ),
       mh_attack( nullptr ),
       oh_attack( nullptr ),
-      cd_reset_chance( p->spec.crushing_blow->effectN( 1 ).percent() ),
-      wrath_and_fury_reset_chance( p->talents.fury.wrath_and_fury->effectN( 1 ).percent() ),
       lightning_strike( nullptr ),
       opportunist_up( false )
   {
@@ -5389,13 +5361,10 @@ struct crushing_blow_t : public warrior_attack_t
 
     p()->buff.opportunist->expire();
 
-    if ( p()->talents.fury.improved_raging_blow->ok() && p()->talents.fury.wrath_and_fury->ok() &&
-         p()->buff.enrage->check() )
+    if ( p()->talents.fury.improved_raging_blow->ok() )
     {
-      if ( rng().roll( prd::find_constant( cd_reset_chance + wrath_and_fury_reset_chance ) *
-                       ++p()->raging_blow_attempts_since_last_reset ) )
+      if ( p()->pseudo_random.raging_blow->trigger() )
       {
-        p()->raging_blow_attempts_since_last_reset = 0;
         cooldown->reset( true );
         // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
         // cast with opportunist up.
@@ -5405,19 +5374,6 @@ struct crushing_blow_t : public warrior_attack_t
         if ( p()->talents.fury.surge_of_adrenaline->ok() )
           p()->buff.surge_of_adrenaline->trigger();
       }
-    }
-    else if ( p()->talents.fury.improved_raging_blow->ok() &&
-              rng().roll( prd::find_constant( cd_reset_chance ) * ++p()->raging_blow_attempts_since_last_reset ) )
-    {
-      p()->raging_blow_attempts_since_last_reset = 0;
-      cooldown->reset( true );
-      // If opportunist was up when we used the skill, in game it refreshes, then fades.  For simc purposes, do not proc if we
-      // cast with opportunist up.
-      if ( p()->talents.slayer.opportunist->ok() && !opportunist_up )
-        p()->buff.opportunist->trigger();
-
-      if ( p()->talents.fury.surge_of_adrenaline->ok() )
-        p()->buff.surge_of_adrenaline->trigger();
     }
 
     p()->buff.whirlwind->decrement();
@@ -5808,6 +5764,24 @@ struct rampage_attack_t : public rampage_attack_base_t
     // Also fire frenzy buff after the 4th attack triggers
     if ( p()->talents.fury.rampage->effectN( 5 ).trigger()->id() == data().id() )
     {
+      // Void Blast goes off with the fourth hit, before that uses up a charge of Improved Whirlwind
+      const bool guaranteed = p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up();
+      if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) &&
+           ( guaranteed || p()->pseudo_random.void_blast->trigger() ) )
+      {
+        if ( p()->buff.whirlwind->up() )
+          p()->active.void_blast_aoe->execute_on_target( target );
+        else
+          p()->active.void_blast->execute_on_target( target );
+
+        if ( guaranteed )
+        {
+          p()->pseudo_random.void_blast->reset( reset_type_e::COMBAT );
+          p()->cooldown.recklessness->adjust(
+              -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
+        }
+      }
+
       p()->buff.whirlwind->decrement();
       p()->buff.brutal_finish->expire();
 
@@ -6038,31 +6012,6 @@ struct rampage_parent_t : public warrior_attack_t
       make_event<delayed_execute_event_t>( *sim, p(), rampage4_mh, p()->target, timespan_t::from_millis(p()->talents.fury.rampage->effectN( 5 ).misc_value1()) );
       if ( sim->dbc->wowv() >= wowv_t( 12, 1, 0 ) && p()->talents.fury.rampaging_ruin.ok() && p()->buff.whirlwind->up() )
         make_event<delayed_execute_event_t>( *sim, p(), rampaging_ruin_aoe, p()->target, timespan_t::from_millis(p()->talents.fury.rampage->effectN( 6 ).misc_value1() ) );
-    }
-
-    if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B2 ) )
-    {
-      // Lands 0.95 sec after the cast and looks at the buffs then
-      make_event( *sim, 950_ms, [ this, t = p()->target ]() {
-        if ( t->is_sleeping() )
-          return;
-
-        const bool reckless = p()->sets->has_set_bonus( WARRIOR_FURY, MID3, B4 ) && p()->buff.recklessness->up();
-        const double chance = p()->sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent();
-        if ( !reckless && !rng().roll( prd::find_constant( chance ) * ++p()->void_blast_attempts_since_last_proc ) )
-          return;
-
-        p()->void_blast_attempts_since_last_proc = 0;
-
-        if ( p()->buff.whirlwind->up() )
-          p()->active.void_blast_aoe->execute_on_target( t );
-        else
-          p()->active.void_blast->execute_on_target( t );
-
-        if ( reckless )
-          p()->cooldown.recklessness->adjust(
-              -timespan_t::from_millis( p()->sets->set( WARRIOR_FURY, MID3, B4 )->effectN( 2 ).base_value() ) );
-      } );
     }
 
     if ( p()->sets->has_set_bonus( WARRIOR_FURY, MID1, B4 ) )
@@ -8920,6 +8869,20 @@ void warrior_t::init_rng()
       "reap_the_storm",
       prd::find_constant( specialization() == WARRIOR_ARMS ? talents.slayer.reap_the_storm->effectN( 3 ).percent()
                                                            : talents.slayer.reap_the_storm->effectN( 4 ).percent() ) );
+
+  pseudo_random.void_blast = get_accumulated_rng(
+      "void_blast", prd::find_constant( sets->set( WARRIOR_FURY, MID3, B2 )->effectN( 1 ).percent() ) );
+
+  // Raging Blow and Crushing Blow share one count, Wrath and Fury raises the chance while Enraged
+  double rb_chance = talents.fury.raging_blow->effectN( 1 ).percent();
+  double c_enraged = prd::find_constant( rb_chance + talents.fury.wrath_and_fury->effectN( 1 ).percent() );
+  pseudo_random.raging_blow = get_accumulated_rng(
+      "raging_blow", prd::find_constant( rb_chance ), 0, [ this, c_enraged ]( double c, unsigned count, action_state_t* ) {
+        return count * ( buff.enrage->check() ? c_enraged : c );
+      } );
+
+  pseudo_random.thunder_blast = get_accumulated_rng(
+      "thunder_blast", prd::find_constant( talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) );
 }
 
 // warrior_t::validate_fight_style ==========================================
@@ -9492,9 +9455,6 @@ void warrior_t::reset()
 {
   parse_player_effects_t::reset();
   first_rampage_attack_missed = false;
-  thunder_blast_attempts_since_last_proc = 0;
-  raging_blow_attempts_since_last_reset = 0;
-  void_blast_attempts_since_last_proc = 0;
   fury_mid2_2pc_extensions = 0;
 
   for ( auto* td : target_data.get_entries() )
@@ -9610,7 +9570,7 @@ double warrior_t::composite_armor_multiplier() const
 
  // Generally Modify Armor% (101)
 
-  // Arms and Fury already get Reinforced Plates with the passive effects in player_t::init_base_stats
+  // Arms and Fury already get it with the passive effects in player_t::init_base_stats
   if ( specialization() != WARRIOR_ARMS && specialization() != WARRIOR_FURY )
     ar *= 1.0 + reinforced_plates_armor_mult;
 

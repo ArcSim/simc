@@ -1940,9 +1940,6 @@ struct evoker_t : public player_t
   void extend_ebon( timespan_t );
   void apply_bombardments( player_t* );
 
-
-  timespan_t last_burnout_attempt = timespan_t::min();
-
   // Utility functions
   const spelleffect_data_t* find_spelleffect( const spell_data_t* spell, effect_subtype_t subtype = A_MAX,
                                               int misc_value               = P_GENERIC,
@@ -5646,16 +5643,15 @@ struct fire_breath_t : public empowered_charge_spell_t
     {
       empowered_release_spell_t::tick( d );
 
+      // 2026-12-29 -- Ticks faster than the internal cooldown can still trigger, with a proportionally lower chance.
       if ( p()->talent.burnout.ok() )
       {
-        double seconds = std::min( 1.0, ( sim->current_time() - p()->last_burnout_attempt ).total_seconds() );
-        p()->last_burnout_attempt = sim->current_time();
+        auto cd       = p()->buff.burnout->cooldown;
+        double chance = p()->buff.burnout->default_chance * ( 1.0 - cd->remains() / cd->duration );
 
-        if ( seconds > 0 && rng().roll( p()->talent.burnout->effectN( 1 ).percent() * seconds ) )
-        {
-          p()->buff.burnout->cooldown->reset( false );
-          p()->buff.burnout->trigger( 1, buff_t::DEFAULT_VALUE(), 1.0 );
-        }
+        cd->reset( false );
+        p()->buff.burnout->trigger( 1, buff_t::DEFAULT_VALUE(), chance );
+        cd->start();
       }
     }
 
@@ -8644,7 +8640,7 @@ struct twin_flame_t : public evoker_spell_t
 {
   twin_flame_t( evoker_t* p ) : evoker_spell_t( "twin_flame", p, p->talent.flameshaper.twin_flame_damage_spell )
   {
-    background = true;
+    background = not_a_proc = true;
 
     aoe = p->talent.flameshaper.fire_torrent.enabled()
               ? 1 + as<int>( p->talent.flameshaper.fire_torrent->effectN( 1 ).base_value() )
@@ -9553,7 +9549,7 @@ evoker_td_t::evoker_td_t( player_t* target, evoker_t* evoker )
   buffs.blistering_scales     = make_buff_fallback<blistering_scales_buff_t>(
       make_blistering_scales, *this, "blistering_scales", evoker->talent.blistering_scales );
 
-  // 30/12/2026 Motes of Possibility hand it out without the talent, too
+  // Motes of Possibility can grant Inferno's Blessing without the talent.
   bool make_infernos_blessing =
       is_ally && ( evoker->talent.infernos_blessing.ok() || evoker->talent.motes_of_possibility.ok() );
   buffs.infernos_blessing     = make_buff_fallback<e_buff_t>( make_infernos_blessing, *this, "infernos_blessing",
@@ -11520,7 +11516,6 @@ void evoker_t::reset()
   player_t::reset();
 
   // clear runtime variables
-  last_burnout_attempt = timespan_t::from_seconds( -60 );
   allies_with_my_ebon.clear_without_callbacks();
   allies_with_my_prescience.clear_without_callbacks();
   allies_with_my_shifting_sands.clear_without_callbacks();

@@ -5933,10 +5933,13 @@ struct demonsurge_t : public surge_base_t
 {
   demonsurge_t( util::string_view name, demon_hunter_t* p ) : surge_base_t( name, p, p->hero_spec.demonsurge_damage )
   {
-    // 12/28/2026 Reduced beyond 5 targets, the spell data says 8
-    reduced_aoe_targets = 5;
     // 12/28/2026 Demonsurge does not benefit from chaotic disposition
     affected_by.chaotic_disposition = false;
+    // 2026-12-28 -- Currently deals reduced damage beyond 5 targets, spell data says 8.
+    if ( p->bugs )
+    {
+      reduced_aoe_targets = 5;
+    }
   }
 
   void execute() override
@@ -7488,11 +7491,6 @@ struct blade_dance_base_t
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
 
-      // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus as well.
-      if ( last_attack && dh()->buff.enduring_torment->check() &&
-           data().affected_by( dh()->hero_spec.enduring_torment_buff->effectN( 2 ) ) )
-        m *= 1.0 + dh()->hero_spec.enduring_torment_buff->effectN( 2 ).percent();
-
       return m;
     }
 
@@ -7555,11 +7553,6 @@ struct blade_dance_base_t
       // 10/13/2026 the last attack of Blade Dance double dips the Eternal Hunt bonus.
       if ( dh()->talent.havoc.eternal_hunt_3->ok() && last_attack )
         m *= 1.0 + dh()->talent.havoc.eternal_hunt_3->effectN( 1 ).percent();
-
-      // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus as well.
-      if ( last_attack && dh()->buff.enduring_torment->check() &&
-           data().affected_by( dh()->hero_spec.enduring_torment_buff->effectN( 2 ) ) )
-        m *= 1.0 + dh()->hero_spec.enduring_torment_buff->effectN( 2 ).percent();
 
       return m;
     }
@@ -7638,6 +7631,12 @@ struct blade_dance_base_t
     {
       attacks.back()->last_attack = true;
 
+      // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus.
+      if ( dh()->bugs )
+      {
+        attacks.back()->parse_effects( dh()->buff.enduring_torment );
+      }
+
       // Trail of Ruin is added to the final hit in the attack list
       if ( dh()->talent.havoc.trail_of_ruin->ok() && trail_of_ruin )
       {
@@ -7655,6 +7654,12 @@ struct blade_dance_base_t
       if ( first_blood_attacks.back() )
       {
         first_blood_attacks.back()->last_attack = true;
+
+        // 12/30/2026 the last attack of Blade Dance double dips the Enduring Torment bonus.
+        if ( dh()->bugs )
+        {
+          first_blood_attacks.back()->parse_effects( dh()->buff.enduring_torment );
+        }
 
         // Trail of Ruin is added to the final hit in the attack list
         if ( dh()->talent.havoc.trail_of_ruin->ok() && trail_of_ruin )
@@ -8578,7 +8583,7 @@ struct inner_demon_t : public demon_hunter_spell_t
   {
     // 12/28/2026 Inner Demon does not benefit from chaotic disposition
     affected_by.chaotic_disposition = false;
-    aoe                 = -1;
+    aoe = -1;
     reduced_aoe_targets = p->talent.havoc.inner_demon->effectN( 2 ).base_value();
   }
 };
