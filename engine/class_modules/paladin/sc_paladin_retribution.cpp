@@ -407,6 +407,7 @@ struct blade_of_justice_t : public paladin_melee_attack_t
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe                 = -1;
       reduced_aoe_targets = 5;
+      full_amount_targets = 1;
     }
     if ( p->talents.light_within_3->ok() )
     {
@@ -427,6 +428,7 @@ struct blade_of_justice_t : public paladin_melee_attack_t
       base_aoe_multiplier *= p->find_spell( 404358 )->effectN( 1 ).ap_coeff() / attack_power_mod.direct;
       aoe = -1;
       reduced_aoe_targets = 5;
+      full_amount_targets = 1;
     }
     if (p->talents.light_within_3->ok())
     {
@@ -436,6 +438,15 @@ struct blade_of_justice_t : public paladin_melee_attack_t
 
     triggers_higher_calling   = true;
     affected_by.highlords_judgment = true;
+  }
+
+  void snapshot_state( action_state_t* s, result_amount_type rt ) override
+  {
+    paladin_melee_attack_t::snapshot_state( s, rt );
+
+    // Blade of Vengeance's reduction does not count the main target
+    if ( s->n_targets > 1 )
+      s->n_targets--;
   }
 
   void execute() override
