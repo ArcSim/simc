@@ -1206,6 +1206,9 @@ public:
   /// Lightning Strikes counter
   unsigned ls_counter;
 
+  /// Maelstrom Weapon consumed since the last Doom Winds from Ascendance
+  unsigned asc_dw_counter;
+
   /// MID2 Enhancement 4PC multiplier stack
   std::deque<double> mid2_enh_4pc_mul;
 
@@ -1951,6 +1954,7 @@ public:
       lava_surge_during_lvb( false ),
       buffer_tier( false ),
       ls_counter( 0U ),
+      asc_dw_counter( 0U ),
       raptor_glyph( false ),
       dre_samples( "dre_tracker", false ),
       dre_uptime_samples( "dre_uptime_tracker", false ),
@@ -8951,7 +8955,17 @@ struct doom_winds_t : public shaman_attack_t
     // During ascendance, Doom Winds pandemic-extends any existing buff, or triggers normally
     else if ( is_variant( spell_variant::ASCENDANCE ) )
     {
-      p()->buff.doom_winds->trigger();
+      p()->asc_dw_counter = 0U;
+
+      // Procs from Maelstrom Weapon have their own duration on PTR
+      if ( p()->is_ptr() && !p()->buff.ascendance->check() )
+      {
+        p()->buff.doom_winds->trigger( p()->spell.ascendance_mw_passive->effectN( 2 ).time_value() );
+      }
+      else
+      {
+        p()->buff.doom_winds->trigger();
+      }
     }
     // During DRE-based Ascendance, Doom Winds does not get extension, only triggers for the special
     // duration.
@@ -11928,7 +11942,15 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
   if ( talent.ascendance.ok() && !buff.ascendance->check() && stacks > 0 )
   {
     auto success = false;
-    for ( auto draw = 0U; draw < as<unsigned>( stacks ); ++draw )
+    // 2026-12-23 -- Currently on PTR it appears to be one roll per spender, 2% for each stack consumed by it and 1% for
+    // each stack consumed since the last Doom Winds. Stacks consumed during Doom Winds do not count.
+    if ( is_ptr() && !buff.doom_winds->check() )
+    {
+      success = rng().roll( 0.02 * stacks + 0.01 * asc_dw_counter );
+      asc_dw_counter += as<unsigned>( stacks );
+    }
+
+    for ( auto draw = 0U; !is_ptr() && draw < as<unsigned>( stacks ); ++draw )
     {
       if ( rng_obj.asc_dw.trigger() )
       {
@@ -14009,6 +14031,7 @@ void shaman_t::reset()
   buffer_tier           = false;
 
   ls_counter = 0U;
+  asc_dw_counter = 0U;
   dre_attempts = 0U;
   aws_counter                    = 0U;
   stormflurry_chain = 0U;
