@@ -11045,6 +11045,13 @@ struct frost_strike_strike_t final : public death_knight_melee_attack_t
   {
     background = special = true;
     weapon               = w;
+
+    // Hungering Thirst and A Feast of Souls currently apply twice to the off hand.
+    if ( p->bugs && w == &( p->off_hand_weapon ) )
+    {
+      parse_effects( p->talent.rider.hungering_thirst, PARSE_PASSIVE );
+      parse_effects( p->buffs.a_feast_of_souls );
+    }
   }
 
   double composite_da_multiplier( const action_state_t* state ) const override
