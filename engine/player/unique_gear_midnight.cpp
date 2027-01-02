@@ -6325,8 +6325,7 @@ void celestial_earthshaper( special_effect_t& effect )
 void extirpators_ruinous_greatspear( special_effect_t& effect )
 {
   auto damage = create_proc_action<generic_proc_t>( "reorigination_strike", effect, 1319620 );
-  damage->reduced_aoe_targets = 1;
-  damage->full_amount_targets = 1;
+  // Every further enemy takes 28% less than the one before (chain multiplier), the first one always takes the full strike
   damage->aoe = damage->data().effectN( 1 ).chain_target();
   damage->base_dd_min = damage->base_dd_max += effect.driver()->effectN( 1 ).average( effect );
 
