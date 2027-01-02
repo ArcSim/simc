@@ -1560,6 +1560,7 @@ struct psychic_link_base_t final : public priest_spell_t
   psychic_link_base_t( util::string_view n, priest_t& p, const spell_data_t* s ) : priest_spell_t( n, p, s )
   {
     background = true;
+    callbacks  = false;
     may_crit   = false;
     may_miss   = false;
     radius     = data().effectN( 1 ).radius_max();
