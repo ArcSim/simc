@@ -332,6 +332,7 @@ public:
     accumulated_rng_t* slayers_strike;
     accumulated_rng_t* master_of_warfare;
     accumulated_rng_t* reap_the_storm;
+    accumulated_rng_t* thunder_blast;
   } pseudo_random;
 
   // Cooldowns
@@ -2811,7 +2812,7 @@ struct bloodthirst_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() && rng().roll( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() && p()->pseudo_random.thunder_blast->trigger() )
     {
       p()->buff.thunder_blast->trigger();
     }
@@ -3052,7 +3053,7 @@ struct bloodbath_t : public warrior_attack_t
 
     p()->buff.fierce_followthrough->expire();
 
-    if ( p()->talents.mountain_thane.thunder_blast->ok() && rng().roll( p()->talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) )
+    if ( p()->talents.mountain_thane.thunder_blast->ok() && p()->pseudo_random.thunder_blast->trigger() )
     {
       p()->buff.thunder_blast->trigger();
     }
@@ -8858,6 +8859,9 @@ void warrior_t::init_rng()
       "reap_the_storm",
       prd::find_constant( specialization() == WARRIOR_ARMS ? talents.slayer.reap_the_storm->effectN( 3 ).percent()
                                                            : talents.slayer.reap_the_storm->effectN( 4 ).percent() ) );
+
+  pseudo_random.thunder_blast = get_accumulated_rng(
+      "thunder_blast", prd::find_constant( talents.mountain_thane.thunder_blast->effectN( 1 ).percent() ) );
 }
 
 // warrior_t::validate_fight_style ==========================================
