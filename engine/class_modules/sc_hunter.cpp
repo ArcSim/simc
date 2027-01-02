@@ -605,6 +605,7 @@ public:
   struct accumulated_rngs_t
   {
     accumulated_rng_t* dire_command;
+    accumulated_rng_t* lock_and_load;
   } accumulated_rng;
 
   struct talents_t
@@ -758,7 +759,7 @@ public:
     spell_data_ptr_t quick_draw; //TODO implement move speed buff?
     spell_data_ptr_t avian_specialization;
     spell_data_ptr_t unbreakable_bond;
-    spell_data_ptr_t lock_and_load; // TODO how does its blp work
+    spell_data_ptr_t lock_and_load;
     spell_data_ptr_t lock_and_load_buff;
 
     spell_data_ptr_t surging_shots;
@@ -4066,12 +4067,10 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   };
 
   double snakeskin_quiver_chance = 0;
-  double lock_and_load_chance = 0;
 
   auto_shot_base_t( util::string_view n, hunter_t* p, const spell_data_t* s ) : auto_attack_base_t( n, p, s )
   {
     snakeskin_quiver_chance = p->talents.snakeskin_quiver->effectN( 1 ).percent();
-    lock_and_load_chance = p->talents.lock_and_load->effectN( 1 ).percent();
   }
 
   action_state_t* new_state() override
@@ -4094,7 +4093,7 @@ struct auto_shot_base_t : public auto_attack_base_t<ranged_attack_t>
   {
     auto_attack_base_t::impact( s );
 
-    if ( rng().roll( lock_and_load_chance ) )
+    if ( p()->accumulated_rng.lock_and_load->trigger() )
     {
       p()->buffs.lock_and_load->trigger();
     }
@@ -8716,6 +8715,7 @@ void hunter_t::init_rng()
   rppm.void_claws               = get_rppm( "Void Claws", tier_set.mid_s3_bm_2pc );
 
   accumulated_rng.dire_command  = get_accumulated_rng( "Dire Command", prd::find_constant( talents.dire_command->effectN( 1 ).percent() ) );
+  accumulated_rng.lock_and_load = get_accumulated_rng( "Lock and Load", prd::find_constant( talents.lock_and_load->effectN( 1 ).percent() ) );
 }
 
 void hunter_t::init_scaling()
