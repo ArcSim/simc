@@ -9988,6 +9988,7 @@ struct tempest_t : public shaman_spell_t
     parse_options( options_str );
 
     aoe = -1;
+    allow_class_ability_procs = true;
     reduced_aoe_targets = data().effectN( 3 ).base_value();
     base_aoe_multiplier = data().effectN( 2 ).percent();
 
