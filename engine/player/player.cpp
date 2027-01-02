@@ -13709,6 +13709,7 @@ void player_t::create_options()
                         thewarwithin_opts.attuned_to_the_aether ) );
 
   // Midnight options
+  add_option( opt_string( "midnight.cosmic_communicator_stat", midnight_opts.cosmic_communicator_stat ) );
   add_option(   opt_string( "midnight.darkmoon_hunt_race",
                             midnight_opts.darkmoon_hunt_race ) );
   add_option( opt_timespan( "midnight.sealed_chaos_urn_dispell_time",
