@@ -104,6 +104,7 @@ enum flag_e : uint32_t
   CASCADE      = 0x00010000,  // star cascade talent
   SYLVAN       = 0x00020000,  // sylvan beckoning dryad starfall
   CELESTIAL    = 0x00040000,  // bear mid1 4pc
+  TORRENT      = 0x00080000,  // dream torrent talent
 };
 
 template <typename T>
@@ -540,6 +541,7 @@ struct druid_t final : public parse_player_effects_t
   event_t* astral_power_decay;
   player_t* stellar_amplification_target;
   moon_stage_e moon_stage;
+  timespan_t emerald_overflow_extension;
   // Feral
   timespan_t halazzis_fury_duration;  // mid2 2pc
   // Guardian
@@ -822,6 +824,9 @@ struct druid_t final : public parse_player_effects_t
     buff_t* boundless_moonlight_heal;
     buff_t* cenarius_might;
     buff_t* dream_burst;
+    buff_t* dream_torrent;
+    buff_t* dreamsurge;
+    buff_t* emerald_overflow;
     buff_t* harmony_of_the_grove;
     buff_t* implant;
     buff_t* killing_strikes;
@@ -871,6 +876,7 @@ struct druid_t final : public parse_player_effects_t
   struct rngs_t
   {
     proc_rng_t* convoke;
+    proc_rng_t* dreamsurge;
     proc_rng_t* ravage;
     proc_rng_t* bloodseeker_vines;
     proc_rng_t* symbiotic_blooms;
@@ -1212,9 +1218,12 @@ struct druid_t final : public parse_player_effects_t
     player_talent_t cenarius_might;
     player_talent_t control_of_the_dream;
     player_talent_t dream_surge;
+    player_talent_t dream_torrent;
+    player_talent_t dreamsurge;
     player_talent_t durability_of_nature;
     player_talent_t dryads_dance;
     player_talent_t early_spring;
+    player_talent_t emerald_overflow;
     player_talent_t expansiveness;
     player_talent_t groves_inspiration;
     player_talent_t harmony_of_the_grove;
@@ -6922,14 +6931,19 @@ protected:
   using base_t = ap_spender_t;
   buff_t* weaver_buff = nullptr;
   double mid1_4pc_chance;
+  timespan_t overflow_add;
+  timespan_t overflow_max;
 
 public:
   timespan_t hail_dur = 0_ms;
 
   ap_spender_t( std::string_view n, druid_t* p, const spell_data_t* s, flag_e f )
-    : druid_spell_t( n, p, s, f ), mid1_4pc_chance( p->sets->set( DRUID_BALANCE, MID1, B4 )->effectN( 2 ).percent() )
+    : druid_spell_t( n, p, s, f ),
+      mid1_4pc_chance( p->sets->set( DRUID_BALANCE, MID1, B4 )->effectN( 2 ).percent() ),
+      overflow_add( p->talent.emerald_overflow->effectN( 1 ).time_value() ),
+      overflow_max( p->talent.emerald_overflow->effectN( 2 ).time_value() )
   {
-    if ( p->talent.hail_of_stars.ok() )
+    if ( p->talent.hail_of_stars.ok() && !has_flag( flag_e::TORRENT ) )
     {
       if ( is_free() )
         hail_dur = HAIL_OF_STARS_FREE_DURATION;
@@ -6961,6 +6975,19 @@ public:
 
     if ( p()->buff.eclipse_solar->check() )
       debug_cast<buffs::eclipse_solar_t*>( p()->buff.eclipse_solar )->trigger_harmony();
+
+    if ( p()->emerald_overflow_extension < overflow_max && p()->buff.emerald_overflow->check() )
+    {
+      p()->emerald_overflow_extension += overflow_add;
+      p()->buff.emerald_overflow->extend_duration( overflow_add );
+    }
+
+    if ( p()->rngs.dreamsurge && p()->rngs.dreamsurge->trigger( execute_state ) )
+      p()->buff.dreamsurge->trigger();
+
+    // does not consume free cast buffs
+    if ( has_flag( flag_e::TORRENT ) )
+      return;
 
     if ( !weaver_buff->consume( this ) )
       if ( !p()->buff.touch_the_cosmos->consume( this ) )
@@ -8685,6 +8712,41 @@ struct starfire_t : public use_fluid_form_t<MOONKIN_FORM, ap_generator_t>
   }
 };
 
+// Dream Spark ==============================================================
+struct dream_spark_t final : public druid_spell_t
+{
+  dream_spark_t( druid_t* p ) : druid_spell_t( "dream_spark", p, p->find_spell( 1320425 ) )
+  {
+    background = proc = true;
+    aoe = -1;
+    spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
+    full_amount_targets = 1;
+    reduced_aoe_targets = data().effectN( 3 ).base_value();
+
+    // not on the effect whitelists, but all apply in-game
+    force_effect( p->buff.eclipse_lunar, 1, USE_CURRENT );
+    force_effect( p->buff.eclipse_solar, 1, USE_CURRENT );
+    force_effect( p->mastery.astral_invocation, 1 );
+    force_effect( p->mastery.astral_invocation, 3 );
+  }
+
+  // sparks are spread over the enemies around the main target and never hit it directly
+  void launch( player_t* main, int count )
+  {
+    auto tl = target_list();
+    range::erase_remove( tl, main );
+
+    if ( tl.empty() )
+      return;
+
+    rng().shuffle( tl.begin(), tl.end() );
+
+    for ( int i = 0; i < count; i++ )
+      execute_on_target( tl[ i % tl.size() ] );
+  }
+};
+
 // Starsurge ================================================================
 struct starsurge_offspec_t final : public trigger_call_of_the_elder_druid_t<druid_spell_t>
 {
@@ -8741,6 +8803,56 @@ struct starsurge_cascade_t final : public druid_spell_t
 
 struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t>
 {
+  struct dreamsurge_t final : public ap_spender_t
+  {
+    dream_spark_t* spark;
+    action_t* starfall = nullptr;
+    int num_sparks;
+    int num_torrent;
+
+    dreamsurge_t( druid_t* p )
+      : ap_spender_t( "dreamsurge", p, p->find_spell( 1320129 ), flag_e::NONE ),
+        spark( p->get_secondary_action<dream_spark_t>( "dream_spark" ) ),
+        num_sparks( as<int>( p->find_spell( 1320187 )->effectN( 1 ).base_value() +
+                             p->talent.power_of_the_dream->effectN( 2 ).base_value() ) ),
+        num_torrent( as<int>( p->talent.dream_torrent->effectN( 3 ).base_value() ) )
+    {
+      weaver_buff = p->buff.starweaver_starsurge;
+      add_child( spark );
+
+      if ( p->talent.dream_torrent.ok() )
+      {
+        starfall = p->get_secondary_action<starfall_t>( "starfall_torrent", flag_e::TORRENT );
+        starfall->background = true;
+        add_child( starfall );
+      }
+    }
+
+    void execute() override
+    {
+      ap_spender_t::execute();
+
+      p()->emerald_overflow_extension = 0_ms;
+      p()->buff.emerald_overflow->trigger();
+
+      spark->launch( target, num_sparks );
+
+      if ( starfall )
+      {
+        starfall->execute_on_target( target );
+        p()->buff.dream_torrent->trigger( num_torrent );
+      }
+    }
+
+    void impact( action_state_t* s ) override
+    {
+      ap_spender_t::impact( s );
+
+      if ( p()->talent.stellar_amplification.ok() )
+        td( s->target )->debuff.stellar_amplification->trigger( this );
+    }
+  };
+
   struct goldrinns_fang_t final : public druid_spell_t
   {
     goldrinns_fang_t( druid_t* p, std::string_view n, flag_e f )
@@ -8751,12 +8863,19 @@ struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t
     }
   };
 
+  action_t* dreamsurge = nullptr;
   action_t* goldrinn = nullptr;
   bool moonkin_form_in_precombat = false;
 
   DRUID_ABILITY( starsurge_t, base_t, "starsurge", p->talent.starsurge )
   {
     form_mask |= CASTER_FORM; // spec version can be cast with no form despite spell data form mask
+
+    if ( !is_free() && !p->buff.dreamsurge->is_fallback )
+    {
+      dreamsurge = p->get_secondary_action<dreamsurge_t, false>( "dreamsurge" );
+      add_child( dreamsurge );
+    }
 
     if ( p->talent.power_of_goldrinn.ok() )
     {
@@ -8815,6 +8934,12 @@ struct starsurge_t final : public trigger_call_of_the_elder_druid_t<ap_spender_t
 
   void execute() override
   {
+    if ( dreamsurge && p()->buff.dreamsurge->consume( this ) )
+    {
+      dreamsurge->execute_on_target( target );
+      return;
+    }
+
     base_t::execute();
 
     if ( goldrinn && rng().roll( p()->talent.power_of_goldrinn->proc_chance() ) )
@@ -10738,9 +10863,12 @@ void druid_t::init_spells()
   talent.cenarius_might                 = HT( "Cenarius' Might" );
   talent.control_of_the_dream           = HT( "Control of the Dream" );
   talent.dream_surge                    = HT( "Dream Surge" );  // TODO: heal NYI
+  talent.dream_torrent                  = HT( "Dream Torrent" );
+  talent.dreamsurge                     = HT( "Dreamsurge" );
   talent.durability_of_nature           = HT( "Durability of Nature" );  // TODO: NYI
   talent.dryads_dance                   = HT( "Dryad's Dance" );
   talent.early_spring                   = HT( "Early Spring" );
+  talent.emerald_overflow               = HT( "Emerald Overflow" );
   talent.expansiveness                  = HT( "Expansiveness" );
   talent.groves_inspiration             = HT( "Grove's Inspiration" );
   talent.harmony_of_the_grove           = HT( "Harmony of the Grove" );
@@ -11731,6 +11859,13 @@ void druid_t::create_buffs()
   buff.dream_burst = make_fallback( talent.dream_surge.ok(), this, "dream_burst", find_spell( 433832 ) )
     ->set_consume_all_stacks( false );
 
+  buff.dream_torrent = make_fallback( talent.dream_torrent.ok(), this, "dream_torrent", find_spell( 1321968 ) );
+
+  buff.dreamsurge = make_fallback( talent.dreamsurge.ok(), this, "dreamsurge", find_spell( 1320128 ) );
+
+  buff.emerald_overflow =
+    make_fallback( talent.emerald_overflow.ok(), this, "emerald_overflow", find_spell( 1322030 ) );
+
   buff.harmony_of_the_grove = make_fallback( talent.harmony_of_the_grove.ok(),
     this, "harmony_of_the_grove", find_spell( specialization() == DRUID_RESTORATION ? 428737 : 428735 ) )
       ->set_cooldown( 0_ms );
@@ -12531,6 +12666,45 @@ struct thriving_growth_rng_t : public proc_rng_t
   }
 };
 
+// Shuffled by amount of resource spent instead of by attempt, with at most one success per cast.
+struct resource_deck_rng_t final : public proc_rng_t
+{
+  static constexpr rng_type_e rng_type = RNG_CUSTOM;
+
+  int successes;
+  double size;
+  int successes_left = 0;
+  double size_left = 0.0;
+
+  resource_deck_rng_t( std::string_view n, player_t* p, int successes_, double size_ )
+    : proc_rng_t( rng_type, n, p ), successes( successes_ ), size( size_ )
+  {}
+
+  void reset( reset_type_e ) override
+  {
+    successes_left = successes;
+    size_left = size;
+  }
+
+  int trigger( action_state_t* s ) override
+  {
+    auto cost = s->action->last_resource_cost;
+    auto result = player->rng().roll( cost * successes_left / size_left );
+
+    successes_left -= result;
+    size_left -= cost;
+
+    // remaining cost carries over into the next deck
+    if ( size_left <= 0 )
+    {
+      successes_left = successes;
+      size_left += size;
+    }
+
+    return result;
+  }
+};
+
 // druid_t::init_rng ========================================================
 void druid_t::init_rng()
 {
@@ -12568,6 +12742,10 @@ void druid_t::init_rng()
     rngs.bloodseeker_vines = get_rng<thriving_growth_rng_t>( "bloodseeker_vines" );
     // rngs.symbiotic_blooms = get_rng<thriving_growth_rng_t>( "symbiotic_blooms" );  // NYI
   }
+
+  // 2026-12-28 -- Currently it appears to proc 3 times per 450 astral power spent
+  if ( talent.dreamsurge.ok() )
+    rngs.dreamsurge = get_rng<resource_deck_rng_t>( "dreamsurge", 3, 450.0 );
 }
 
 // druid_t::init_gains ======================================================
@@ -12700,6 +12878,49 @@ void druid_t::init_special_effects()
 
     auto cb = new dbc_proc_callback_t( this, *driver );
     cb->activate_with_buff( buff.moonkin_form );
+  }
+
+  if ( talent.dream_torrent.ok() )
+  {
+    const auto driver = new special_effect_t( this );
+    driver->name_str = buff.dream_torrent->name();
+    driver->spell_id = buff.dream_torrent->data().id();
+    special_effects.push_back( driver );
+
+    auto _spark = get_secondary_action<spells::dream_spark_t>( "dream_spark" );
+    auto _min = as<int>( talent.dream_torrent->effectN( 1 ).base_value() );
+    auto _max = as<int>( talent.dream_torrent->effectN( 2 ).base_value() );
+
+    // only consumed by these spells in-game, regardless of proc attributes
+    callbacks.register_callback_trigger_function(
+      driver->spell_id, trigger_type::CONDITION, []( auto, const proc_data_t& data, auto, auto, auto ) {
+        switch ( data->id() )
+        {
+          case 78674:    // starsurge
+          case 164812:   // moonfire
+          case 164815:   // sunfire
+          case 190984:   // wrath
+          case 194153:   // starfire
+          case 211545:   // fury of elune
+          case 274281:   // new moon
+          case 274282:   // half moon
+          case 274283:   // full moon
+          case 394111:   // sundered firmament
+          case 1320129:  // dreamsurge
+            return true;
+          default:
+            return false;
+        }
+      } );
+
+    callbacks.register_callback_execute_function(
+      driver->spell_id, [ this, _spark, _min, _max ]( auto, auto, player_t* t, auto ) {
+        buff.dream_torrent->decrement();
+        _spark->launch( t, rng().range( _min, _max + 1 ) );
+      } );
+
+    auto cb = new dbc_proc_callback_t( this, *driver );
+    cb->activate_with_buff( buff.dream_torrent );
   }
 
   // Feral
@@ -13214,6 +13435,7 @@ void druid_t::reset()
   stellar_amplification_target = nullptr;
   moon_stage = static_cast<moon_stage_e>( options.initial_moon_stage );
   halazzis_fury_duration = 0_ms;
+  emerald_overflow_extension = 0_ms;
   red_moon_target = nullptr;
   dark_shard_rage = 0.0;
   rampant_thorn_berserk_extension = 0_ms;
@@ -14484,6 +14706,7 @@ void druid_t::parse_player_effects()
   parse_effects( buff.barkskin );
   parse_effects( buff.celestial_alignment );
   parse_effects( buff.cenarius_might );
+  parse_effects( buff.emerald_overflow );
   parse_effects( buff.incarnation_moonkin );
   parse_effects( buff.dash, [ this ] { return form == CAT_FORM; } );
   parse_effects( buff.tiger_dash, [ this ] { return form == CAT_FORM; } );
