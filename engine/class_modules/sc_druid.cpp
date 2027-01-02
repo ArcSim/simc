@@ -56,6 +56,7 @@ struct dread_shade_t;
 struct force_of_nature_t;
 struct grove_guardian_t;
 struct sylvan_beckoning_t;
+struct wilds_treant_t;
 }
 
 enum form_e : unsigned
@@ -668,13 +669,15 @@ struct druid_t final : public parse_player_effects_t
     spawner::pet_spawner_t<pets::force_of_nature_t, druid_t> force_of_nature;
     spawner::pet_spawner_t<pets::grove_guardian_t, druid_t> grove_guardian;
     spawner::pet_spawner_t<pets::sylvan_beckoning_t, druid_t> sylvan_beckoning;
+    spawner::pet_spawner_t<pets::wilds_treant_t, druid_t> wilds_treant;
 
     pets_t( druid_t* p )
       : denizen_of_the_dream( "denizen_of_the_dream", p ),
         dread_shade( "dread_shade", p ),
         force_of_nature( "force_of_nature", p ),
         grove_guardian( "grove_guardian", p ),
-        sylvan_beckoning( "sylvan_beckoning", p )
+        sylvan_beckoning( "sylvan_beckoning", p ),
+        wilds_treant( "wilds_treant", p )
     {}
   } pets;
 
@@ -874,6 +877,7 @@ struct druid_t final : public parse_player_effects_t
     proc_rng_t* ravage;
     proc_rng_t* bloodseeker_vines;
     proc_rng_t* symbiotic_blooms;
+    proc_rng_t* wilds_treant;
   } rngs;
 
   // Gains
@@ -1214,11 +1218,13 @@ struct druid_t final : public parse_player_effects_t
     player_talent_t dream_surge;
     player_talent_t durability_of_nature;
     player_talent_t dryads_dance;
+    player_talent_t early_blooming;
     player_talent_t early_spring;
     player_talent_t expansiveness;
     player_talent_t groves_inspiration;
     player_talent_t harmony_of_the_grove;
     player_talent_t potent_enchantments;
+    player_talent_t none_shall_harm_the_wilds;
     player_talent_t power_of_nature;
     player_talent_t power_of_the_dream;
     player_talent_t protective_growth;
@@ -1696,6 +1702,50 @@ struct grove_guardian_t final : public treant_base_t
   grove_guardian_t( druid_t* p ) : treant_base_t( p )
   {
 
+  }
+};
+
+// None Shall Harm the Wilds Treant =========================================
+struct wilds_treant_t final : public treant_base_t
+{
+  struct wrath_t final : public spell_t
+  {
+    wrath_t( pet_t* p, druid_t* o ) : spell_t( "wrath", p, p->find_spell( 1321781 ) )
+    {
+      name_str_reporting = "treant_wrath";
+
+      spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+
+      if ( o->talent.power_of_nature.ok() )
+      {
+        spell_power_mod.direct *= 1.0 + o->talent.power_of_nature->effectN( 1 ).percent();
+
+        aoe = -1;
+        base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
+        full_amount_targets = 1;
+        reduced_aoe_targets = data().effectN( 3 ).base_value();
+      }
+    }
+
+    // 2026-12-28 -- Currently it appears to only act every 800ms
+    timespan_t execute_time() const override
+    {
+      return std::ceil( spell_t::execute_time() / 800_ms ) * 800_ms;
+    }
+  };
+
+  wilds_treant_t( druid_t* p ) : treant_base_t( p )
+  {
+    owner_coeff.sp_from_sp = 1.0;
+
+    action_list_str = "wrath";
+  }
+
+  action_t* create_action( std::string_view n, std::string_view opt ) override
+  {
+    if ( n == "wrath" ) return new wrath_t( this, o() );
+
+    return treant_base_t::create_action( n, opt );
   }
 };
 
@@ -10740,11 +10790,13 @@ void druid_t::init_spells()
   talent.dream_surge                    = HT( "Dream Surge" );  // TODO: heal NYI
   talent.durability_of_nature           = HT( "Durability of Nature" );  // TODO: NYI
   talent.dryads_dance                   = HT( "Dryad's Dance" );
+  talent.early_blooming                 = HT( "Early Blooming" );
   talent.early_spring                   = HT( "Early Spring" );
   talent.expansiveness                  = HT( "Expansiveness" );
   talent.groves_inspiration             = HT( "Grove's Inspiration" );
   talent.harmony_of_the_grove           = HT( "Harmony of the Grove" );
   talent.potent_enchantments            = HT( "Potent Enchantments" );
+  talent.none_shall_harm_the_wilds      = HT( "None Shall Harm the Wilds" );
   talent.power_of_nature                = HT( "Power of Nature" );  // TODO: grove guardian buff NYI
   talent.power_of_the_dream             = HT( "Power of the Dream" );
   talent.protective_growth              = HT( "Protective Growth" );  // TODO: NYI
@@ -12568,6 +12620,14 @@ void druid_t::init_rng()
     rngs.bloodseeker_vines = get_rng<thriving_growth_rng_t>( "bloodseeker_vines" );
     // rngs.symbiotic_blooms = get_rng<thriving_growth_rng_t>( "symbiotic_blooms" );  // NYI
   }
+
+  if ( talent.none_shall_harm_the_wilds.ok() )
+  {
+    // 2027-01-01 -- Currently it appears each point of astral power has a nominal 1.25% chance
+    rngs.wilds_treant = get_accumulated_rng( "wilds_treant", prd::find_constant( 0.0125 ) );
+
+    pets.wilds_treant.set_default_duration( find_spell( 1321787 )->duration() + 1_ms );
+  }
 }
 
 // druid_t::init_gains ======================================================
@@ -13273,6 +13333,14 @@ double druid_t::resource_regen_per_second( resource_e r ) const
 double druid_t::resource_gain( resource_e r, double amount, gain_t* g, action_t* a )
 {
   auto actual = player_t::resource_gain( r, amount, g, a );
+
+  // astral power from buffs or actions that don't allow class ability procs is not counted
+  if ( r == RESOURCE_ASTRAL_POWER && rngs.wilds_treant && a && a->allow_class_ability_procs )
+  {
+    for ( int i = 0; i < as<int>( amount ); i++ )
+      if ( rngs.wilds_treant->trigger() )
+        pets.wilds_treant.spawn( rng().roll( talent.early_blooming->effectN( 1 ).percent() ) ? 2 : 1 );
+  }
 
   if ( r == RESOURCE_COMBO_POINT )
   {
