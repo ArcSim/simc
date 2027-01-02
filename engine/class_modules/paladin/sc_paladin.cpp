@@ -3939,11 +3939,12 @@ void paladin_t::apply_action_effects( action_t* a ) {
     aw_effect_mask.disable( 11 );
 
   action->parse_effects( buffs.avenging_wrath, aw_effect_mask, IGNORE_STACKS );
-  // holy_power_consumer_t handles cost and consumption. Ret's damage effect lists only the cleave,
-  // so apply it to the primary hit and let the delayed cleave use its cast-time snapshot.
-  action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ),
-                         affect_list_t( 2 ).add_spell( spells.templar.hammer_of_light_driver->id() )
-                                           .remove_spell( spells.templar.hammer_of_light->id() ) );
+  // holy_power_consumer_t handles cost and consumption. The delayed Hammer of Light cleave uses its cast-time snapshot.
+  auto divine_purpose_spells = affect_list_t( 2 ).remove_spell( spells.templar.hammer_of_light->id() );
+  // Ret's damage effect lists only the cleave, the primary hit is not increased.
+  if ( !bugs )
+    divine_purpose_spells.add_spell( spells.templar.hammer_of_light_driver->id() );
+  action->parse_effects( buffs.divine_purpose, effect_mask_t( false ).enable( 2 ), divine_purpose_spells );
 
   // Hero talents
   action->parse_effects( buffs.herald_of_the_sun.blessing_of_anshe, CONSUME_BUFF );
