@@ -1770,15 +1770,15 @@ using namespace helpers;
 
       warlock_spell_t::impact( s );
 
-      // NOTE: 2026-12-09 Each UA application consumes Succulent Soul even if it misses, and triggers Demonic Soul
-      // if a stack was available, even if another application from the same cast consumes the last stack (bug?)
+      // NOTE: 2026-12-24 Each UA application consumes Succulent Soul even if it misses, but only the one on the target
+      // of the cast triggers Demonic Soul. Shared Suffering copies consume a stack without triggering it (bug?)
       // Deferred so Demoniac's Fervor sees every UA application of the cast.
       // NOTE: 2026-12-12 12.1 4pc seed-applied UA (and its Shared Suffering copies) do not consume a Succulent Soul stack,
       // but each one triggers Demonic Soul if a stack was available when SoC was cast, in addition to the SoC one (bug?)
       if ( soul_harvester() )
       {
         if ( !is_seed_applied )
-          make_event( *sim, 0_ms, [ this, t = s->target ] { helpers::consume_succulent_soul( p(), t ); } );
+          make_event( *sim, 0_ms, [ this, t = s->chain_target > 0 ? nullptr : s->target ] { helpers::consume_succulent_soul( p(), t ); } );
         else if ( p()->bugs && p()->buffs.succulent_soul->check() )
           make_event( *sim, 0_ms, [ this, t = s->target ] { p()->proc_actions.demonic_soul->execute_on_target( t ); } );
       }
