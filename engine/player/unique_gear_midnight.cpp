@@ -7528,6 +7528,18 @@ void venomfang( special_effect_t& effect )
 namespace fabled
 {
 
+// action_t::proc_trigger_type() does not look at periodic damage, which ground effects and auras deal too.
+// The damage of Lava Burst is a triggered spell (285452) in game.
+bool is_action_proc( const action_state_t* s )
+{
+  const action_t* a = s->action;
+
+  if ( a->data().id() == 51505 )
+    return true;
+
+  return s->proc_type() == PROC1_PERIODIC && a->dot_duration == 0_ms && !a->not_a_proc && ( a->proc || a->background );
+}
+
 // 1328946 Driver
 void readiness( special_effect_t& effect )
 {
@@ -7601,6 +7613,12 @@ void critical_overpower( special_effect_t& effect )
           heal->execute_on_target( t, amount );
       } );
 
+  effect.player->callbacks.register_callback_trigger_function(
+      effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
+      []( dbc_proc_callback_t*, const proc_data_t&, player_t*, action_state_t* s, proc_trigger_type_e ) {
+        return !is_action_proc( s );
+      } );
+
   new dbc_proc_callback_t( effect.player, effect );
 }
 
@@ -7617,9 +7635,9 @@ void reaping( special_effect_t& effect )
 
   effect.player->callbacks.register_callback_trigger_function(
       effect.spell_id, dbc_proc_callback_t::trigger_fn_type::CONDITION,
-      [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t*,
+      [ health_threshold ]( dbc_proc_callback_t* e, const proc_data_t&, player_t* t, action_state_t* s,
                             proc_trigger_type_e ) {
-        return t->health_percentage() <= health_threshold;
+        return t->health_percentage() <= health_threshold && !is_action_proc( s );
       } );
 
   auto dmg_multiplier  = effect.driver()->effectN( 2 ).percent();
