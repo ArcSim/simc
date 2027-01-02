@@ -620,6 +620,7 @@ struct druid_t final : public parse_player_effects_t
     action_t* sundered_firmament;
     action_t* fungal_growth;  // consolidated dot
     action_t* sunseeker_mushroom;
+    action_t* voidfire;  // mid3 2pc
 
     // Feral
     action_t* unseen_slash;
@@ -874,6 +875,7 @@ struct druid_t final : public parse_player_effects_t
     proc_rng_t* ravage;
     proc_rng_t* bloodseeker_vines;
     proc_rng_t* symbiotic_blooms;
+    proc_rng_t* voidfire;  // mid3 2pc
   } rngs;
 
   // Gains
@@ -6962,6 +6964,9 @@ public:
     if ( p()->buff.eclipse_solar->check() )
       debug_cast<buffs::eclipse_solar_t*>( p()->buff.eclipse_solar )->trigger_harmony();
 
+    if ( p()->rngs.voidfire && p()->rngs.voidfire->trigger( execute_state ) )
+      p()->active.voidfire->execute_on_target( target );
+
     if ( !weaver_buff->consume( this ) )
       if ( !p()->buff.touch_the_cosmos->consume( this ) )
         p()->buff.astral_communion->consume( this );
@@ -7280,6 +7285,39 @@ struct dream_burst_t final : public druid_spell_t
     background = proc = true;
     aoe = -1;
     reduced_aoe_targets = data().effectN( 2 ).base_value();
+  }
+};
+
+// Voidfire =================================================================
+struct voidfire_t final : public druid_spell_t
+{
+  timespan_t eclipse_cdr;
+
+  voidfire_t( druid_t* p )
+    : druid_spell_t( "voidfire", p, p->find_spell( 1325798 ) ),
+      eclipse_cdr( p->sets->set( DRUID_BALANCE, MID3, B4 )->effectN( 2 ).time_value() )
+  {
+    background = proc = true;
+    allow_class_ability_procs = false;  // does not trigger astral smolder
+    aoe = -1;
+    spell_power_mod.direct = data().effectN( 1 ).sp_coeff();
+    base_aoe_multiplier = data().effectN( 2 ).sp_coeff() / spell_power_mod.direct;
+    full_amount_targets = 1;
+    reduced_aoe_targets = data().effectN( 3 ).base_value();
+
+    if ( p->sets->has_set_bonus( DRUID_BALANCE, MID3, B4 ) )
+    {
+      energize_type = action_energize::ON_CAST;
+      energize_resource = RESOURCE_ASTRAL_POWER;
+      energize_amount = p->find_spell( 1326000 )->effectN( 1 ).resource( RESOURCE_ASTRAL_POWER );
+    }
+  }
+
+  void execute() override
+  {
+    druid_spell_t::execute();
+
+    p()->cooldown.eclipse->adjust( eclipse_cdr );
   }
 };
 
@@ -11995,6 +12033,9 @@ void druid_t::create_actions()
   if ( sets->has_set_bonus( DRUID_BALANCE, MID1, B4 ) )
     active.shooting_stars_mid1 = get_secondary_action<shooting_stars_mid1_t>( "shooting_stars_exploding" );
 
+  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
+    active.voidfire = get_secondary_action<voidfire_t>( "voidfire" );
+
   // Feral
   if ( talent.unseen_predator_1.ok() )
   {
@@ -12531,6 +12572,45 @@ struct thriving_growth_rng_t : public proc_rng_t
   }
 };
 
+// Shuffled by amount of resource spent instead of by attempt, with at most one success per cast.
+struct resource_deck_rng_t final : public proc_rng_t
+{
+  static constexpr rng_type_e rng_type = RNG_CUSTOM;
+
+  int successes;
+  double size;
+  int successes_left = 0;
+  double size_left = 0.0;
+
+  resource_deck_rng_t( std::string_view n, player_t* p, int successes_, double size_ )
+    : proc_rng_t( rng_type, n, p ), successes( successes_ ), size( size_ )
+  {}
+
+  void reset( reset_type_e ) override
+  {
+    successes_left = successes;
+    size_left = size;
+  }
+
+  int trigger( action_state_t* s ) override
+  {
+    auto cost = s->action->last_resource_cost;
+    auto result = player->rng().roll( cost * successes_left / size_left );
+
+    successes_left -= result;
+    size_left -= cost;
+
+    // remaining cost carries over into the next deck
+    if ( size_left <= 0 )
+    {
+      successes_left = successes;
+      size_left += size;
+    }
+
+    return result;
+  }
+};
+
 // druid_t::init_rng ========================================================
 void druid_t::init_rng()
 {
@@ -12568,6 +12648,10 @@ void druid_t::init_rng()
     rngs.bloodseeker_vines = get_rng<thriving_growth_rng_t>( "bloodseeker_vines" );
     // rngs.symbiotic_blooms = get_rng<thriving_growth_rng_t>( "symbiotic_blooms" );  // NYI
   }
+
+  // 2026-12-28 -- Currently it appears to proc 20 times per 1120 astral power spent
+  if ( sets->has_set_bonus( DRUID_BALANCE, MID3, B2 ) )
+    rngs.voidfire = get_rng<resource_deck_rng_t>( "voidfire", 20, 1120.0 );
 }
 
 // druid_t::init_gains ======================================================
