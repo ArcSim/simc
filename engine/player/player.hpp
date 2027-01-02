@@ -794,6 +794,8 @@ struct player_t : public actor_t
 
   struct midnight_opts_t
   {
+    // Cosmic Communicator: the stat to earn (mastery, crit, haste)
+    std::string cosmic_communicator_stat = "mastery";
     // Allow specifying the race for Darkmoon Deck/Embellishment: Hunt
     // Should allow any valid race string, as well as "random" and "none"
     // Default is "raid_random", picking a random race of a raid boss in the current tier
