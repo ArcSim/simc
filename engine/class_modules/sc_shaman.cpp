@@ -2915,6 +2915,20 @@ public:
     return mul;
   }
 
+  double composite_persistent_multiplier( const action_state_t* state ) const override
+  {
+    double m = ab::composite_persistent_multiplier( state );
+
+    // 2026-12-27 -- Effect 6 only lists heals, in-game every spell that consumes the buff gets it
+    if ( affected_by_ans_cast_time && p()->buff.ancestral_swiftness->check() && !ab::background &&
+         !( affected_by_stormkeeper_cast_time && p()->buff.stormkeeper->check() ) )
+    {
+      m *= 1.0 + p()->buff.ancestral_swiftness->data().effectN( 6 ).percent();
+    }
+
+    return m;
+  }
+
   double cost_pct_multiplier() const override
   {
     double c = ab::cost_pct_multiplier();
@@ -7253,6 +7267,10 @@ struct lava_burst_t : public shaman_spell_t
     shaman_spell_t::init();
 
     std::swap( snapshot_flags, impact_flags );
+
+    // Ancestral Swiftness is consumed by the cast
+    snapshot_flags |= STATE_MUL_PERSISTENT;
+    impact_flags &= ~STATE_MUL_PERSISTENT;
   }
 
   size_t available_targets( std::vector<player_t*>& tl ) const override
