@@ -871,6 +871,7 @@ enum class strike_variant : unsigned
 {
   NORMAL = 0,
   STORMFLURRY,
+  ARC_DISCHARGE,
 };
 
 enum class ancestor_cast : unsigned
@@ -1277,6 +1278,8 @@ public:
 
     action_t* stormflurry_ss;
     action_t* stormflurry_ws;
+    action_t* arc_discharge_ss;
+    action_t* arc_discharge_ws;
 
     action_t* stormblast;
     action_t* ascendance_damage;
@@ -2091,6 +2094,7 @@ public:
   void trigger_totemic_rebound( const action_state_t* state, bool whirl = false, timespan_t delay = 300_ms );
   void trigger_ancestor( ancestor_cast cast, const action_state_t* state );
   void trigger_arc_discharge( const action_state_t* state );
+  void trigger_arc_discharge_strike( player_t* target );
   void trigger_lively_totems( const action_state_t* state );
   void trigger_tww3_totemic_enh_2pc( const action_state_t* state );
   void trigger_elemental_overflow( const action_state_t* state, action_t* trigger );
@@ -4683,6 +4687,11 @@ struct stormstrike_attack_t : public shaman_attack_t
     weapon = w;
     school = SCHOOL_PHYSICAL;
 
+    if ( strike_type == strike_variant::ARC_DISCHARGE )
+    {
+      base_multiplier *= player->buff.arc_discharge->data().effectN( 3 ).percent();
+    }
+
     if ( player->talent.stormblast.ok() )
     {
       std::string name_str { "stormblast_" };
@@ -5298,6 +5307,11 @@ struct lava_lash_t : public shaman_attack_t
 
     p()->trigger_lively_totems( execute_state );
 
+    if ( p()->is_ptr() && p()->buff.arc_discharge->consume( this, 1 ) )
+    {
+      p()->trigger_arc_discharge_strike( execute_state->target );
+    }
+
     if ( p()->sets->has_set_bonus( HERO_TOTEMIC, TWW3, B4 ) || p()->talent.primal_catalyst.ok() )
     {
       p()->trigger_elemental_overflow( execute_state, p()->action.tww3_lava_lash );
@@ -5576,6 +5590,7 @@ struct stormstrike_base_t : public shaman_attack_t
     switch ( strike_type )
     {
       case strike_variant::STORMFLURRY:
+      case strike_variant::ARC_DISCHARGE:
         cooldown = player->get_cooldown( "__strike_secondary" );
         cooldown->duration = 0_ms;
 
@@ -5661,7 +5676,10 @@ struct stormstrike_base_t : public shaman_attack_t
       }
     }
 
-    p()->trigger_stormflurry( execute_state );
+    if ( strike_type != strike_variant::ARC_DISCHARGE )
+    {
+      p()->trigger_stormflurry( execute_state );
+    }
 
     p()->buff.converging_storms->expire();
 
@@ -5702,7 +5720,7 @@ struct stormstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    if ( strike_type == strike_variant::NORMAL && p()->buff.doom_winds->up() )
+    if ( strike_type != strike_variant::STORMFLURRY && p()->buff.doom_winds->up() )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -5745,7 +5763,7 @@ struct windstrike_t : public stormstrike_base_t
   {
     stormstrike_base_t::impact( state );
 
-    if ( strike_type == strike_variant::NORMAL )
+    if ( strike_type != strike_variant::STORMFLURRY )
     {
       p()->trigger_thorims_invocation( state );
     }
@@ -10840,7 +10858,13 @@ void shaman_t::create_actions()
     action.earthen_rage = new earthen_rage_damage_t( this );
   }
 
-  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT )
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && is_ptr() )
+  {
+    action.arc_discharge_ss = new stormstrike_t( this, "", strike_variant::ARC_DISCHARGE );
+    action.arc_discharge_ws = new windstrike_t( this, "", strike_variant::ARC_DISCHARGE );
+  }
+
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && !is_ptr() )
   {
     dummy.arc_discharge = new dummy_action_t( this, talent.arc_discharge, "arc_discharge" );
     action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
@@ -12575,9 +12599,25 @@ void shaman_t::trigger_ancestor( ancestor_cast cast, const action_state_t* state
   }
 }
 
+void shaman_t::trigger_arc_discharge_strike( player_t* target )
+{
+  // 2026-12-23 -- Currently the Stormstrike is cast 25 to 65 ms after Lava Lash, where it uses Stormblast and can
+  // Stormflurry, and hits 340 ms later
+  make_event( *sim, rng().range( 25_ms, 65_ms ), [ this, target ]() {
+    auto strike = buff.ascendance->check() ? action.arc_discharge_ws : action.arc_discharge_ss;
+    auto state = strike->get_state();
+    state->target = target;
+    strike->snapshot_state( state, strike->amount_type( state ) );
+
+    buff.stormblast->consume( strike, 1 );
+    trigger_stormflurry( state );
+    strike->start_action_execute_event( 340_ms, state );
+  } );
+}
+
 void shaman_t::trigger_arc_discharge( const action_state_t* state )
 {
-  if ( specialization() != SHAMAN_ENHANCEMENT )
+  if ( specialization() != SHAMAN_ENHANCEMENT || is_ptr() )
   {
     return;
   }
@@ -12799,8 +12839,18 @@ void shaman_t::create_buffs()
     ->set_pct_buff_type( STAT_PCT_BUFF_HASTE )
     ->set_refresh_behavior( buff_refresh_behavior::DISABLED );
 
-  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( 470532 ) )
+  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( is_ptr() ? 1324680 : 470532 ) )
     ->set_trigger_spell( talent.arc_discharge ); //TODO Hawk: Disable this for Ele?
+  if ( is_ptr() )
+  {
+    // Lava Lash is reset by Tempest, and again when it leaves a stack
+    buff.arc_discharge->set_stack_change_callback( [ this ]( buff_t*, int, int new_ ) {
+      if ( new_ > 0 )
+      {
+        cooldown.lava_lash->reset( false );
+      }
+    } );
+  }
 
   buff.storm_swell = make_buff( this, "storm_swell", find_spell( 455089 ) )
     ->set_default_value_from_effect_type(A_MOD_MASTERY_PCT)
