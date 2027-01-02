@@ -605,6 +605,7 @@ public:
   struct accumulated_rngs_t
   {
     accumulated_rng_t* dire_command;
+    accumulated_rng_t* sentinels_mark;
   } accumulated_rng;
 
   struct talents_t
@@ -3752,7 +3753,6 @@ void hunter_t::trigger_eagles_mark( player_t* target, bool sentinel, bool force 
 
   auto spec = specialization();
   double chance = 0;
-  double lunar_calling_bonus = talents.lunar_calling->effectN( spec == HUNTER_MARKSMANSHIP ? 1 : 2 ).percent();
 
   if ( spec == HUNTER_MARKSMANSHIP )
   {
@@ -3766,18 +3766,11 @@ void hunter_t::trigger_eagles_mark( player_t* target, bool sentinel, bool force 
       if ( talents.feathered_frenzy.ok() )
         chance *= 1 + talents.feathered_frenzy->effectN( 1 ).percent();
 
-      chance += lunar_calling_bonus;
+      chance += talents.lunar_calling->effectN( 1 ).percent();
     }
   }
-  else if ( spec == HUNTER_SURVIVAL )
-  {
-    chance += talents.sentinel->effectN( 1 ).percent();
 
-    if ( buffs.takedown->check() )
-      chance += lunar_calling_bonus;
-  }
-
-  if ( rng().roll( chance ) )
+  if ( spec == HUNTER_SURVIVAL ? accumulated_rng.sentinels_mark->trigger() : rng().roll( chance ) )
   {
     auto td = get_target_data( target );
     sentinel ? td->debuffs.sentinels_mark->trigger() : td->debuffs.spotters_mark->trigger();
@@ -8716,6 +8709,12 @@ void hunter_t::init_rng()
   rppm.void_claws               = get_rppm( "Void Claws", tier_set.mid_s3_bm_2pc );
 
   accumulated_rng.dire_command  = get_accumulated_rng( "Dire Command", prd::find_constant( talents.dire_command->effectN( 1 ).percent() ) );
+  accumulated_rng.sentinels_mark = get_accumulated_rng( "Sentinel's Mark", talents.sentinel->effectN( 1 ).percent(), 0,
+    [ this ]( double chance, unsigned count, action_state_t* ) {
+      if ( buffs.takedown->check() )
+        chance += talents.lunar_calling->effectN( 2 ).percent();
+      return prd::find_constant( chance ) * count;
+    } );
 }
 
 void hunter_t::init_scaling()
