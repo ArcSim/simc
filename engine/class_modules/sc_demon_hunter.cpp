@@ -5775,7 +5775,7 @@ struct the_hunt_base_t : public hungering_slash_trigger_t<
     the_hunt_damage_t( util::string_view n, demon_hunter_t* p )
       : demon_hunter_spell_t( fmt::format( "{}_damage", n ), p, p->spec.the_hunt_impact )
     {
-      dual          = true;
+      dual = not_a_proc = true;
       impact_action = p->active.the_hunt_dot;
 
       // 09/20/2026 The Hunt does not benefit from chaotic disposition
@@ -6168,7 +6168,7 @@ struct voidblade_base_t : public hungering_slash_trigger_t<demon_hunter_spell_t>
   {
     voidblade_damage_t( util::string_view name, demon_hunter_t* p ) : base_t( name, p, p->spec.voidblade )
     {
-      background = dual = true;
+      background = dual = not_a_proc = true;
       gain              = p->get_gain( "voidblade" );
     }
 
