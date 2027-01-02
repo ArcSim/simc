@@ -5477,14 +5477,8 @@ void cosmic_communicator( special_effect_t& effect )
 {
   auto stat_value = effect.player->find_spell( 1328445 )->effectN( 1 ).average( effect );
 
-  // The player picks the stat with the experiment, midnight.cosmic_communicator_stat
-  const auto& pick = effect.player->midnight_opts.cosmic_communicator_stat;
-  auto stat = util::str_compare_ci( pick, "crit" )    ? STAT_CRIT_RATING
-              : util::str_compare_ci( pick, "haste" ) ? STAT_HASTE_RATING
-                                                      : STAT_MASTERY_RATING;
-
   effect.custom_buff = create_buff<stat_buff_t>( effect.player, "cosmic_communicator", effect.driver() )
-                           ->add_stat( stat, stat_value )
+                           ->add_stat( STAT_MASTERY_RATING, stat_value )
                            ->set_cooldown( 0_ms );
 }
 

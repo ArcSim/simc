@@ -3176,9 +3176,12 @@ struct takedown_t : public hunter_pet_attack_t<hunter_main_pet_t>
   takedown_t( hunter_main_pet_t* p ) : hunter_pet_attack_t( "takedown", p, p->o()->talents.takedown_pet )
   {
     background = true;
+  }
 
-    // Another 20% in game, cause not known
-    base_dd_multiplier *= 1.2;
+  // 2027-01-02: Also deals 100% of the Hunter's Attack Power without the weapon, which is not reflected in spell data.
+  double bonus_da( const action_state_t* s ) const override
+  {
+    return hunter_pet_attack_t::bonus_da( s ) + o()->composite_total_attack_power_by_type( attack_power_type::NO_WEAPON );
   }
 
   double composite_energize_amount( const action_state_t* s ) const override

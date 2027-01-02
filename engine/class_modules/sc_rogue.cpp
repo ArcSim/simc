@@ -2676,6 +2676,12 @@ public:
     if ( affected_by.dashing_scoundrel && p()->buffs.envenom->check() )
     {
       c += p()->spec.envenom->effectN( 5 ).percent() * p()->buffs.envenom->check();
+
+      // 2027-01-02 -- Currently appears to double-dip in-game, except on Deadly Poison's direct damage
+      if ( p()->bugs && ab::data().id() != p()->spec.deadly_poison_instant->id() )
+      {
+        c += p()->spec.envenom->effectN( 5 ).percent() * p()->buffs.envenom->check();
+      }
     }
 
     if ( affected_by.darkest_night_crit && p()->buffs.darkest_night->up() )
@@ -5112,6 +5118,11 @@ struct kingsbane_t : public rogue_attack_t
     rogue_attack_t( name, p, p->talent.assassination.kingsbane, options_str ),
     implacable_strikes( nullptr )
   {
+    // 2027-01-02 -- Currently appears to double-dip from Deadly Precision in-game
+    if ( p->bugs )
+    {
+      base_crit += p->talent.rogue.deadly_precision->effectN( 1 ).percent();
+    }
 
     if ( p->talent.assassination.implacable_3->ok() )
     {
