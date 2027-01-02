@@ -1749,7 +1749,7 @@ void hammer_of_wrath_t::execute()
   if ( triggers_divine_resonance && p()->specialization() == PALADIN_RETRIBUTION && p()->buffs.divine_resonance->up() &&
        p()->cooldowns.divine_resonance_icd->up() )
   {
-    p()->active.divine_resonance_ret_how->execute_on_target( execute_state->target );
+    p()->active.divine_resonance_ret_how->execute_on_target( target );
     p()->cooldowns.divine_resonance_icd->start();
     p()->buffs.divine_resonance->decrement();
   }
