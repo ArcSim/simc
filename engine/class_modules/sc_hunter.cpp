@@ -547,6 +547,7 @@ public:
     cooldown_t* salvo;
     
     cooldown_t* dire_beast;
+    cooldown_t* dire_summons;
     cooldown_t* kill_command;
     cooldown_t* wild_thrash;
 
@@ -1100,6 +1101,7 @@ public:
     cooldowns.barbed_shot   = get_cooldown( "barbed_shot" );
     cooldowns.bestial_wrath = get_cooldown( "bestial_wrath" );
     cooldowns.dire_beast    = get_cooldown( "dire_beast" );
+    cooldowns.dire_summons  = get_cooldown( "dire_summons" );
     cooldowns.wild_thrash   = get_cooldown( "wild_thrash" );
 
     cooldowns.wildfire_bomb       = get_cooldown( "wildfire_bomb" );
@@ -1222,6 +1224,7 @@ public:
   void trigger_eagles_mark( player_t* target, bool sentinel, bool force = false );
   bool consume_howl_of_the_pack_leader( player_t* target );
   void trigger_howl_of_the_pack_leader();
+  void trigger_dire_summons( int effect );
   void trigger_natures_ally_3();
   void trigger_huntmasters_call();
   void spawn_dire_beast( timespan_t base_duration, bool force_hound = false );
@@ -3923,6 +3926,15 @@ void hunter_t::trigger_howl_of_the_pack_leader()
   }
 }
 
+void hunter_t::trigger_dire_summons( int effect )
+{
+  if ( cooldowns.dire_summons->down() )
+    return;
+
+  buffs.howl_of_the_pack_leader_cooldown->extend_duration( -talents.dire_summons->effectN( effect ).time_value() );
+  cooldowns.dire_summons->start();
+}
+
 void hunter_t::trigger_natures_ally_3()
 {
   if ( talents.natures_ally_3.ok() )
@@ -5046,7 +5058,7 @@ struct cobra_shot_base_t: public hunter_ranged_attack_t
     if ( p()->talents.barbed_scales.ok() )
       p()->cooldowns.barbed_shot->adjust( -p()->talents.barbed_scales->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 3 ).time_value() );
+    p()->trigger_dire_summons( 3 );
 
     p()->buffs.hogstrider->expire();
 
@@ -6333,7 +6345,7 @@ struct melee_focus_spender_t: hunter_melee_attack_t
   {
     hunter_melee_attack_t::execute();
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( 4 ).time_value() );
+    p()->trigger_dire_summons( 4 );
   }
 
   bool ready() override
@@ -6851,6 +6863,9 @@ struct kill_command_t: public hunter_spell_t
       for ( auto pet : p()->pets.dark_hound.active_pets() )
         pet->actions.shadow_thrash->execute();
 
+    // 2026-12-28: The Kill Command that starts the cooldown of Howl of the Pack Leader does not reduce it.
+    p()->trigger_dire_summons( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 );
+
     p()->consume_howl_of_the_pack_leader( target );
 
     int tip_stacks = 1;
@@ -6871,8 +6886,6 @@ struct kill_command_t: public hunter_spell_t
 
     p()->cooldowns.wildfire_bomb->adjust( -p()->talents.wildfire_infusion->effectN( 1 ).time_value() );
 
-    p()->buffs.howl_of_the_pack_leader_cooldown->extend_duration( -p()->talents.dire_summons->effectN( p()->specialization() == HUNTER_BEAST_MASTERY ? 1 : 2 ).time_value() );
-    
     if ( p()->buffs.wyverns_cry->check() && p()->state.fury_of_the_wyvern_extension < fury_of_the_wyvern.cap )
     {
       p()->buffs.wyverns_cry->extend_duration( fury_of_the_wyvern.extension );
@@ -8234,6 +8247,8 @@ void hunter_t::init_spells()
   cooldowns.salvo->duration = talents.volley->duration();
 
   cooldowns.dire_beast->duration = talents.dire_beast->internal_cooldown();
+
+  cooldowns.dire_summons->duration = talents.dire_summons->internal_cooldown();
 
   cooldowns.strike_as_one->duration = talents.strike_as_one->internal_cooldown();
 
