@@ -1238,6 +1238,9 @@ public:
   double lava_surge_attempts_normalized;
   unsigned stormflurry_chain;
 
+  /// Master of the Elements bonus of the last Voltaic Blaze, inherited by the Flame Shocks it applies
+  double voltaic_blaze_mote;
+
   /// Rolling Thunder last trigger
   timespan_t rt_last_trigger;
 
@@ -1958,6 +1961,7 @@ public:
       dre_attempts( 0U ),
       aws_counter(0U),
       lava_surge_attempts_normalized( 0.0 ),
+      voltaic_blaze_mote( 0.0 ),
       tracker( this ),
       action(),
       pet( this ),
@@ -3318,7 +3322,7 @@ struct shaman_spell_t : public shaman_spell_base_t<spell_t>
   {
     base_t::execute();
 
-    if ( affected_by_master_of_the_elements && (!background || id == 188389) && p()->buff.master_of_the_elements->check() )
+    if ( affected_by_master_of_the_elements && !background && p()->buff.master_of_the_elements->check() )
     {
       p()->buff.master_of_the_elements->decrement();
       proc_moe->occur();
@@ -8467,7 +8471,6 @@ public:
       elemental_resource( player->find_spell( 263819 ) )
   {
     parse_options( options_str );
-    affected_by_master_of_the_elements = true;
 
     cooldown->duration = player->find_class_spell( "Flame Shock" )->cooldown();
     trigger_gcd = player->find_class_spell( "Flame Shock" )->gcd();
@@ -8511,6 +8514,23 @@ public:
     double m = shaman_spell_t::composite_target_multiplier( t );
 
     m *= 1.0 + td( t )->debuff.lashing_flames->stack_value();
+
+    return m;
+  }
+
+  // Master of the Elements is snapshotted on application
+  double composite_persistent_multiplier( const action_state_t* state ) const override
+  {
+    double m = shaman_spell_t::composite_persistent_multiplier( state );
+
+    if ( is_variant( spell_variant::NORMAL ) )
+    {
+      m *= 1.0 + p()->buff.master_of_the_elements->value();
+    }
+    else if ( is_variant( spell_variant::VOLTAIC_BLAZE ) )
+    {
+      m *= 1.0 + p()->voltaic_blaze_mote;
+    }
 
     return m;
   }
@@ -8595,6 +8615,8 @@ public:
     shaman_spell_t::execute();
     if ( is_variant( spell_variant::NORMAL ) )
     {
+      p()->buff.master_of_the_elements->decrement();
+
       if ( p()->talent.routine_communication.ok() && p()->rng_obj.routine_communication->trigger() )
       {
          p()->summon_ancestor();
@@ -10202,6 +10224,7 @@ struct voltaic_blaze_t : public shaman_spell_t
     {
       background = dual = true;
       stats = player->get_stats( "voltaic_blaze" );
+      affected_by_master_of_the_elements = true;
       aoe = 1 + as<int>( player->talent.voltaic_blaze->effectN( 4 ).base_value() );
     }
 
@@ -10224,10 +10247,13 @@ struct voltaic_blaze_t : public shaman_spell_t
     parse_options( options_str );
 
     impact_action = new voltaic_blaze_damage_t( player );
+    affected_by_master_of_the_elements = true;
   }
 
   void execute() override
   {
+    p()->voltaic_blaze_mote = p()->buff.master_of_the_elements->value();
+
     shaman_spell_t::execute();
 
     p()->generate_maelstrom_weapon( execute_state, as<int>( data().effectN( 2 ).base_value() ) );
