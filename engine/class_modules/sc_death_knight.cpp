@@ -13810,15 +13810,20 @@ void death_knight_t::consume_killing_machine( proc_t* proc, timespan_t total_del
       } );
     }
 
-    for ( int i = decrement_count; i > 0; --i )
+    double me_chance = talent.frost.murderous_efficiency->effectN( 1 ).percent();
+
+    for ( int i = 0; i < decrement_count; ++i )
     {
       proc->occur();
 
-      if ( rng().roll( talent.frost.murderous_efficiency->effectN( 1 ).percent() ) )
+      // All Killing Machines after the first share a single roll, with the chance reduced by Killing Streak.
+      if ( i < 2 && rng().roll( me_chance ) )
       {
         replenish_rune( as<int>( spell.murderous_efficiency_gain->effectN( 1 ).base_value() ),
                         gains.murderous_efficiency );
       }
+
+      me_chance *= talent.frost.killing_streak->effectN( 1 ).percent();
     }
 
     if ( talent.deathbringer.dark_talons.ok() && talent.icy_talons->ok() &&
