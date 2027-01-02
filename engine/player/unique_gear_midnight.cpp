@@ -6377,6 +6377,9 @@ void echoes_of_midnight( special_effect_t& effect )
 
   effect.execute_action = dot;
 
+  // The data says 6 procs a minute, the logs show 4 at the same haste
+  effect.rppm_modifier_ = 4.0 / effect.rppm();
+
   // Midnight's Edge has no item data yet, so the experimental option stands in for wearing it
   const bool has_2pc = effect.player->sets->has_set_bonus( effect.player->specialization(), MID_VOTV, B2 ) ||
                        effect.player->midnight_opts.experimental_midnights_edge;
