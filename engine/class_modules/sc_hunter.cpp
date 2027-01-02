@@ -2813,18 +2813,14 @@ struct kill_command_bm_t: public hunter_pet_attack_t<hunter_main_pet_base_t>
   {
     double da = hunter_pet_attack_t::composite_da_multiplier( s );
 
-    // TODO 16/2/25: Alpha Predator and Pack Mentality are being combined additively before being applied.
-    // 2026-01-18:   Still present.
-    double bonus = o()->talents.alpha_predator->effectN( 4 ).percent();
+    da *= 1 + o()->talents.alpha_predator->effectN( 4 ).percent();
 
     if ( o()->buffs.howl_of_the_pack_leader_wyvern->check()
       || o()->buffs.howl_of_the_pack_leader_boar->check()
       || o()->buffs.howl_of_the_pack_leader_bear->check() )
     {
-      bonus += o()->talents.pack_mentality->effectN( 1 ).percent();
+      da *= 1 + o()->talents.pack_mentality->effectN( 1 ).percent();
     }
-
-    da *= 1 + bonus;
 
     if ( o()->buffs.natures_ally_3->check() )
       da *= 1 + o()->talents.natures_ally_3_buff->effectN( 1 ).percent();
