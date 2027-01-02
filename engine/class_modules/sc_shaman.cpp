@@ -1238,6 +1238,8 @@ public:
   extended_sample_data_t lvs_samples;
 
   unsigned dre_attempts;
+  unsigned dre_casts;
+  timespan_t dre_last_proc;
   unsigned aws_counter;
   double lava_surge_attempts_normalized;
   timespan_t void_flames_blp;
@@ -1504,6 +1506,20 @@ public:
 
     // Chance on Crash Lightning target to sit in the Crash Lightning (Unleashed) puddle
     double crash_lightning_su_hit_chance = 0.9;
+
+    // What-if settings. None of them does anything until it is set.
+    // 0 = Arc Discharge as on live
+    int ad_122 = -1;
+    // 0 = Doom Winds from Ascendance draws from the deck as on live, and its length in seconds (0 = spell data)
+    int asc_dw_rise = -1;
+    double asc_dw_proc_duration = 0.0;
+    // Deeply Rooted Elements without its deck: every stack rolls base + step for each spender since the last proc
+    int dre_rise = 0;
+    double dre_rise_base = 0.0;
+    double dre_rise_step = 0.0038;
+    // Length of its Ascendance in seconds (0 = spell data), 1 = its Doom Winds ends together with it
+    double dre_duration = 0.0;
+    int dre_dw_match = 0;
   } options;
 
   // Cooldowns
@@ -1972,6 +1988,8 @@ public:
       dre_uptime_samples( "dre_uptime_tracker", false ),
       lvs_samples( "lvs_tracker", false ),
       dre_attempts( 0U ),
+      dre_casts( 0U ),
+      dre_last_proc( timespan_t::min() ),
       aws_counter(0U),
       lava_surge_attempts_normalized( 0.0 ),
       void_flames_blp( 0_ms ),
@@ -2121,6 +2139,18 @@ public:
 
   // Legendary
   void trigger_deeply_rooted_elements( const action_state_t* state ); // 11.1 version
+
+  bool arc_discharge_rework() const
+  { return is_ptr() && options.ad_122 != 0; }
+
+  bool asc_dw_rework() const
+  { return is_ptr() && options.asc_dw_rise != 0; }
+
+  timespan_t dre_duration() const
+  {
+    return options.dre_duration > 0 ? timespan_t::from_seconds( options.dre_duration )
+                                    : talent.deeply_rooted_elements->effectN( 1 ).time_value();
+  }
 
   void trigger_secondary_flame_shock( player_t* target, spell_variant variant = spell_variant::NORMAL ) const;
   void trigger_secondary_flame_shock( const action_state_t* state, spell_variant variant = spell_variant::NORMAL ) const;
@@ -5394,7 +5424,7 @@ struct lava_lash_t : public shaman_attack_t
 
     p()->trigger_lively_totems( execute_state );
 
-    if ( p()->is_ptr() && p()->buff.arc_discharge->consume( this, 1 ) )
+    if ( p()->arc_discharge_rework() && p()->buff.arc_discharge->consume( this, 1 ) )
     {
       p()->trigger_arc_discharge_strike( execute_state->target );
     }
@@ -8870,7 +8900,7 @@ struct ascendance_t : public shaman_spell_t
 
       if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) )
       {
-        duration = p()->talent.deeply_rooted_elements->effectN( 1 ).time_value();
+        duration = p()->dre_duration();
       }
       else
       {
@@ -9101,7 +9131,9 @@ struct doom_winds_t : public shaman_attack_t
       // Procs from Maelstrom Weapon have their own duration on PTR
       if ( p()->is_ptr() && !p()->buff.ascendance->check() )
       {
-        p()->buff.doom_winds->trigger( p()->spell.ascendance_mw_passive->effectN( 2 ).time_value() );
+        p()->buff.doom_winds->trigger( p()->options.asc_dw_proc_duration > 0
+                                           ? timespan_t::from_seconds( p()->options.asc_dw_proc_duration )
+                                           : p()->spell.ascendance_mw_passive->effectN( 2 ).time_value() );
       }
       else
       {
@@ -9113,8 +9145,8 @@ struct doom_winds_t : public shaman_attack_t
     else if ( is_variant( spell_variant::DEEPLY_ROOTED_ELEMENTS ) && ! p()->buff.doom_winds->up() )
     {
       p()->buff.doom_winds->trigger(
-        p()->talent.deeply_rooted_elements->effectN( 1 ).time_value() +
-        p()->talent.thorims_invocation->effectN( 6 ).time_value() );
+        p()->dre_duration() +
+        ( p()->options.dre_dw_match > 0 ? 0_ms : p()->talent.thorims_invocation->effectN( 6 ).time_value() ) );
     }
 
     if ( p()->talent.feral_spirit.ok() )
@@ -11005,13 +11037,13 @@ void shaman_t::create_actions()
     action.earthen_rage = new earthen_rage_damage_t( this );
   }
 
-  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && is_ptr() )
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && arc_discharge_rework() )
   {
     action.arc_discharge_ss = new stormstrike_t( this, "", strike_variant::ARC_DISCHARGE );
     action.arc_discharge_ws = new windstrike_t( this, "", strike_variant::ARC_DISCHARGE );
   }
 
-  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && !is_ptr() )
+  if ( talent.arc_discharge.ok() && specialization() == SHAMAN_ENHANCEMENT && !arc_discharge_rework() )
   {
     dummy.arc_discharge = new dummy_action_t( this, talent.arc_discharge, "arc_discharge" );
     action.chain_lightning_ad = new chain_lightning_t( this, talent.chain_lightning,
@@ -11111,6 +11143,15 @@ void shaman_t::create_options()
     return true;
   } ) );
 
+  add_option( opt_int( "shaman.ad_122", options.ad_122, -1, 1 ) );
+  add_option( opt_int( "shaman.asc_dw_rise", options.asc_dw_rise, -1, 1 ) );
+  add_option( opt_float( "shaman.asc_dw_proc_duration", options.asc_dw_proc_duration, 0.0, 60.0 ) );
+  add_option( opt_int( "shaman.dre_rise", options.dre_rise, 0, 1 ) );
+  add_option( opt_float( "shaman.dre_rise_base", options.dre_rise_base, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.dre_rise_step", options.dre_rise_step, 0.0, 1.0 ) );
+  add_option( opt_float( "shaman.dre_duration", options.dre_duration, 0.0, 60.0 ) );
+  add_option( opt_int( "shaman.dre_dw_match", options.dre_dw_match, 0, 1 ) );
+
   add_option( opt_obsoleted( "shaman.chain_harvest_allies" ) );
   add_option( opt_obsoleted( "shaman.dre_flat_chance" ) );
   add_option( opt_obsoleted( "shaman.dre_forced_failures" ) );
@@ -11176,6 +11217,14 @@ void shaman_t::copy_from( player_t* source )
 
   raptor_glyph = p->raptor_glyph;
   options.rotation = p->options.rotation;
+  options.ad_122 = p->options.ad_122;
+  options.asc_dw_rise = p->options.asc_dw_rise;
+  options.asc_dw_proc_duration = p->options.asc_dw_proc_duration;
+  options.dre_rise = p->options.dre_rise;
+  options.dre_rise_base = p->options.dre_rise_base;
+  options.dre_rise_step = p->options.dre_rise_step;
+  options.dre_duration = p->options.dre_duration;
+  options.dre_dw_match = p->options.dre_dw_match;
   options.earthquake_spell_power_coefficient = p->options.earthquake_spell_power_coefficient;
 
   options.ancient_fellowship_positive = p->options.ancient_fellowship_positive;
@@ -11975,7 +12024,22 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   unsigned draws = spell->mw_consumed_stacks;
 
   bool success = false;
-  for ( auto draw = 0U; draw < draws; ++draw )
+  if ( options.dre_rise > 0 )
+  {
+    // A spender during the proc's own Ascendance neither counts nor rolls
+    if ( dre_last_proc == timespan_t::min() || sim->current_time() - dre_last_proc >= dre_duration() )
+    {
+      ++dre_casts;
+      auto chance = std::min( 1.0, options.dre_rise_base + options.dre_rise_step * dre_casts );
+      for ( auto draw = 0U; draw < draws && !success; ++draw )
+      {
+        dre_attempts++;
+        success = rng().roll( chance );
+      }
+    }
+  }
+
+  for ( auto draw = 0U; options.dre_rise == 0 && draw < draws; ++draw )
   {
     dre_attempts++;
     if ( rng_obj.deeply_rooted_elements.trigger() )
@@ -11989,6 +12053,8 @@ void shaman_t::trigger_deeply_rooted_elements( const action_state_t* state )
   {
     dre_samples.add( as<double>( dre_attempts ) );
     dre_attempts = 0U;
+    dre_casts = 0U;
+    dre_last_proc = sim->current_time();
 
     action.dre_ascendance->execute_on_target( state->target );
     spell->proc_deeply_rooted_elements->occur();
@@ -12103,13 +12169,13 @@ void shaman_t::consume_maelstrom_weapon( const action_state_t* state, int stacks
     auto success = false;
     // 2026-12-23 -- Currently on PTR it appears to be one roll per spender, 2% for each stack consumed by it and 1% for
     // each stack consumed since the last Doom Winds. Stacks consumed during Doom Winds do not count.
-    if ( is_ptr() && !buff.doom_winds->check() )
+    if ( asc_dw_rework() && !buff.doom_winds->check() )
     {
       success = rng().roll( 0.02 * stacks + 0.01 * asc_dw_counter );
       asc_dw_counter += as<unsigned>( stacks );
     }
 
-    for ( auto draw = 0U; !is_ptr() && draw < as<unsigned>( stacks ); ++draw )
+    for ( auto draw = 0U; !asc_dw_rework() && draw < as<unsigned>( stacks ); ++draw )
     {
       if ( rng_obj.asc_dw.trigger() )
       {
@@ -12774,7 +12840,7 @@ void shaman_t::trigger_arc_discharge_strike( player_t* target )
 
 void shaman_t::trigger_arc_discharge( const action_state_t* state )
 {
-  if ( specialization() != SHAMAN_ENHANCEMENT || is_ptr() )
+  if ( specialization() != SHAMAN_ENHANCEMENT || arc_discharge_rework() )
   {
     return;
   }
@@ -12996,9 +13062,9 @@ void shaman_t::create_buffs()
     ->set_pct_buff_type( STAT_PCT_BUFF_HASTE )
     ->set_refresh_behavior( buff_refresh_behavior::DISABLED );
 
-  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( is_ptr() ? 1324680 : 470532 ) )
+  buff.arc_discharge = make_buff( this, "arc_discharge", find_spell( arc_discharge_rework() ? 1324680 : 470532 ) )
     ->set_trigger_spell( talent.arc_discharge ); //TODO Hawk: Disable this for Ele?
-  if ( is_ptr() )
+  if ( arc_discharge_rework() )
   {
     // Lava Lash is reset by Tempest, and again when it leaves a stack
     buff.arc_discharge->set_stack_change_callback( [ this ]( buff_t*, int, int new_ ) {
@@ -14230,6 +14296,8 @@ void shaman_t::reset()
   ls_counter = 0U;
   asc_dw_counter = 0U;
   dre_attempts = 0U;
+  dre_casts = 0U;
+  dre_last_proc = timespan_t::min();
   aws_counter                    = 0U;
   stormflurry_chain = 0U;
   lava_surge_attempts_normalized = 0.0;
