@@ -3154,9 +3154,12 @@ struct takedown_t : public hunter_pet_attack_t<hunter_main_pet_t>
   takedown_t( hunter_main_pet_t* p ) : hunter_pet_attack_t( "takedown", p, p->o()->talents.takedown_pet )
   {
     background = true;
+  }
 
-    // 2026-01-17: Takedown's pet damage spell effect has an energize baked in which is not reflected in-game. 
-    energize_type = action_energize::NONE;
+  double composite_energize_amount( const action_state_t* s ) const override
+  {
+    // 2026-12-29: Takedown's pet damage spell only energizes if it hits fewer targets than its limit.
+    return num_targets_hit < n_targets() ? hunter_pet_attack_t::composite_energize_amount( s ) : 0;
   }
 };
 
@@ -8515,6 +8518,8 @@ void hunter_t::create_buffs()
       ->set_default_value( talents.shrapnel_bomb_buff->effectN( 1 ).resource( RESOURCE_FOCUS ) )
       ->set_tick_callback( [ this ]( buff_t* b, int, timespan_t ) {
         resource_gain( RESOURCE_FOCUS, b->check_value(), gains.shrapnel_bomb );
+        if ( pets.main )
+          pets.main->resource_gain( RESOURCE_FOCUS, b->check_value(), gains.shrapnel_bomb );
       } );
 
   // Pet family buffs
