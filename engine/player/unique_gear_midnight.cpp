@@ -5479,14 +5479,14 @@ void overloaded_titancore( special_effect_t& effect )
   struct overheat_buff_t : public stat_buff_t
   {
     action_t* titanic_strike;
-    int titanic_strike_stacks;
-    int titanic_strikes_cast;
+    int titanic_strike_crits;
+    int crits;
 
     overheat_buff_t( const special_effect_t& e )
       : stat_buff_t( e.player, "overheat", e.player->find_spell( 1327171 ) ),
         titanic_strike( nullptr ),
-        titanic_strike_stacks( 0 ),
-        titanic_strikes_cast( 0 )
+        titanic_strike_crits( 0 ),
+        crits( 0 )
     {
       set_stat_from_effect_type( A_MOD_RATING, e.driver()->effectN( 1 ).average( e ) );
       set_refresh_behavior( buff_refresh_behavior::DISABLED );
@@ -5495,34 +5495,25 @@ void overloaded_titancore( special_effect_t& effect )
       titanic_strike = create_proc_action<generic_proc_t>( "titanic_strike", e, e.player->find_spell( 1327217 ) );
       titanic_strike->base_dd_min = titanic_strike->base_dd_max = e.driver()->effectN( 2 ).average( e );
 
-      titanic_strike_stacks = as<int>( e.driver()->effectN( 3 ).base_value() );
+      titanic_strike_crits = as<int>( e.driver()->effectN( 3 ).base_value() );
     }
 
     void bump( int s, double v ) override
     {
-      // First proc isnt til the 11th stack. then it seems to increase.
-      if( check() <= titanic_strike_stacks )
+      bool strike = check() && ++crits % titanic_strike_crits == 0;
+
+      // After the first Titanic Strike only the strikes themselves add stacks.
+      if ( strike || crits < titanic_strike_crits )
         stat_buff_t::bump( s, v );
 
-      else
-      {
-        // Resets back to 1 stack after the proc.
-        stat_buff_t::bump( titanic_strikes_cast - titanic_strike_stacks, v );
-
-        titanic_strikes_cast++;
-        titanic_strike_stacks++; // Oddly increases the stacks required by 1 every time.
+      if ( strike )
         titanic_strike->execute_on_target( player->target );
-      }
     }
 
     void expire_override( int s, timespan_t r ) override
     {
       stat_buff_t::expire_override( s, r );
-      if ( titanic_strikes_cast > 0 )
-      {
-        titanic_strike_stacks -= titanic_strikes_cast;
-        titanic_strikes_cast = 0;
-      }
+      crits = 0;
     }
   };
 
