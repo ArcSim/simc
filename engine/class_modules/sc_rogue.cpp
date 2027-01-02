@@ -6951,7 +6951,10 @@ struct mass_casualty_t : public rogue_attack_t
     else
     {
       base_multiplier *= p->talent.deathstalker.mass_casualty->effectN( 2 ).percent();
-      target_filter_callback = secondary_targets_only();
+      if ( !p->bugs )
+      {
+        target_filter_callback = secondary_targets_only();
+      }
     }
   }
 
@@ -6960,11 +6963,12 @@ struct mass_casualty_t : public rogue_attack_t
     rogue_attack_t::available_targets( tl );
 
     // 2026-12-27 -- Logs show a random target is left out, with or without Rupture, not always the marked target
-    if ( p()->bugs && p()->specialization() == ROGUE_ASSASSINATION )
+    // 2027-01-01 -- Subtlety leaves out a random target as well
+    if ( p()->bugs && !tl.empty() )
     {
-      if ( !tl.empty() )
+      tl.erase( tl.begin() + rng().range( tl.size() ) );
+      if ( p()->specialization() == ROGUE_ASSASSINATION )
       {
-        tl.erase( tl.begin() + rng().range( tl.size() ) );
         range::erase_remove( tl, [ this ]( player_t* t ) { return !td( t )->dots.rupture->is_ticking(); } );
       }
     }
