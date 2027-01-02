@@ -6603,7 +6603,7 @@ struct takedown_t : public hunter_spell_t
   {
     damage_t( util::string_view n, hunter_t* p ) : hunter_melee_attack_t( n, p, p->talents.takedown_dmg )
     {
-      background = true;
+      background = not_a_proc = true;
     }
   };
 
