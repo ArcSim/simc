@@ -422,6 +422,7 @@ public:
     accumulated_rng_t* augury_abounds;
     accumulated_rng_t* clearcasting;
     accumulated_rng_t* clearcasting_illuminated_thoughts;
+    accumulated_rng_t* frostfire_empowerment;
     accumulated_rng_t* pyrocosm;
     accumulated_rng_t* pyromaniac;
     accumulated_rng_t* rapid_refreezing;
@@ -1867,7 +1868,7 @@ public:
       }
     }
 
-    if ( triggers.frostfire_empowerment && rng().roll( p()->talents.frostfire_empowerment->effectN( 3 ).percent() ) )
+    if ( triggers.frostfire_empowerment && p()->accumulated_rng.frostfire_empowerment->trigger() )
       make_event( *sim, [ this ] { p()->buffs.frostfire_empowerment->trigger(); } );
 
     if ( triggers.mana_cascade && p()->specialization() == MAGE_ARCANE )
@@ -6848,6 +6849,11 @@ void mage_t::init_rng()
   accumulated_rng.augury_abounds = get_accumulated_rng(
     "augury_abounds", prd::find_constant( augury_chance, options.augury_blp_threshold ),
     options.augury_blp_threshold );
+
+  // 2026-12-29 -- Currently it appears to be capped at 21 attempts, same as Augury Abounds.
+  double ffe_chance = talents.frostfire_empowerment->effectN( 3 ).percent();
+  accumulated_rng.frostfire_empowerment = get_accumulated_rng(
+    "frostfire_empowerment", prd::find_constant( ffe_chance, 21 ), 21 );
 
   // If Blizz uses this sort of RNG elsewhere, it might be worth adding to the core
   auto rr_chance = [] ( double c, unsigned i, action_state_t* ) { return 0.2 + ( i - 1 ) * c; };
