@@ -1013,7 +1013,9 @@ struct melee_t : public paladin_melee_attack_t
         {
           // Check for BoW procs
           double aow_proc_chance = p()->talents.art_of_war->effectN( 1 ).percent();
-          if ( execute_state->result == RESULT_CRIT )
+          // With Crusading Strikes its own critical strike counts, not the one of the swing behind it
+          const action_state_t* state = crusading_strike ? crusading_strike->execute_state : execute_state;
+          if ( state->result == RESULT_CRIT )
           {
             aow_proc_chance += p()->talents.art_of_war->effectN( 2 ).percent();
           }
