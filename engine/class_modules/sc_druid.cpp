@@ -13027,13 +13027,16 @@ void druid_t::init_special_effects()
     driver->proc_flags_ = PF_MELEE_ABILITY;  // only melee abilities trigger
     driver->set_can_only_proc_from_class_abilities( true );
 
+    accumulated_rng_t* claw_rng = nullptr;
+
     if ( specialization() == DRUID_FERAL )
     {
       auto claw = get_secondary_action<cat_attack_t>( "twin_claw", this, find_spell( 1271636 ) );
       claw->background = claw->proc = true;
       claw->form_mask = 0;
       driver->execute_action = claw;
-      driver->proc_chance_ = talent.twin_claw->effectN( 1 ).percent();
+      driver->proc_chance_ = 1.0;  // rolled via claw_rng
+      claw_rng = get_accumulated_rng( "twin_claw", prd::find_constant( talent.twin_claw->effectN( 1 ).percent() ) );
     }
     else
     {
@@ -13050,10 +13053,12 @@ void druid_t::init_special_effects()
 
     callbacks.register_callback_trigger_function(
       driver->spell_id, trigger_type::CONDITION,
-      [ this, _form ]( auto, const proc_data_t& data, auto, const action_state_t* s, auto ) {
-        // raze can trigger despite being aoe
+      [ this, _form, claw_rng ]( auto, const proc_data_t& data, auto, const action_state_t* s, auto ) {
+        // raze & rake can trigger despite being aoe
         return form == _form && s->result_amount &&
-               ( data->id() == talent.raze->id() || s->action->aoe == 0 || s->action->aoe == 1 );
+               ( data->id() == talent.raze->id() || data->id() == talent.rake->id() || s->action->aoe == 0 ||
+                 s->action->aoe == 1 ) &&
+               ( !claw_rng || claw_rng->trigger() );
       } );
 
     struct twin_claw_cb_t final : public druid_cb_t
@@ -13062,9 +13067,10 @@ void druid_t::init_special_effects()
 
       void trigger( const proc_data_t& data, player_t* t, action_state_t* s, proc_trigger_type_e type ) override
       {
-        if ( s && s->chain_target > 0 && data->id() == p()->talent.raze->id() )
+        if ( s && s->chain_target > 0 &&
+             ( data->id() == p()->talent.raze->id() || data->id() == p()->talent.rake->id() ) )
         {
-          // The execute proc receives Raze's last AoE hit. Snapshot the cast target for Twin Claw.
+          // The execute proc receives the last AoE hit. Snapshot the cast target for Twin Claw.
           auto proc_state = s->action->get_state( s );
           proc_state->target = s->action->target;
           druid_cb_t::trigger( data, proc_state->target, proc_state, type );
